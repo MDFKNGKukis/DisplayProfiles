@@ -1,0 +1,51 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Height="182" Width="285">
+ <Canvas Height="200" Width="310">
+  <Canvas.Resources>
+   <LinearGradientBrush x:Key="Sky" StartPoint="0,0" EndPoint="0.8,1">
+    <GradientStop Color="#141445" Offset="0"/><GradientStop Color="#503498" Offset=".42"/>
+    <GradientStop Color="#EB88C3" Offset=".8"/><GradientStop Color="#FFCA9F" Offset="1"/>
+   </LinearGradientBrush>
+   <LinearGradientBrush x:Key="Ridge" StartPoint="0,0" EndPoint="1,.6">
+    <GradientStop Color="#362577" Offset="0"/><GradientStop Color="#795DEF" Offset=".6"/><GradientStop Color="#8D8BFF" Offset="1"/>
+   </LinearGradientBrush>
+   <LinearGradientBrush x:Key="Stand">
+    <GradientStop Color="#1C2130"/><GradientStop Color="#676886" Offset=".4"/><GradientStop Color="#303549" Offset=".5"/><GradientStop Color="#141526" Offset="1"/>
+   </LinearGradientBrush>
+  </Canvas.Resources>
+  <Canvas x:Name="MonitorBase">
+   <Ellipse Width="226" Height="12" Canvas.Top="185" Canvas.Left="44" Fill="#44020214"/>
+   <Path Data="M141,147 L170,147 174,181 221,191 217,194 157,187 93,194 89,191 139,181 Z" Fill="{StaticResource Stand}"/>
+  </Canvas>
+  <Rectangle Canvas.Left="17" Canvas.Top="4" Width="276" Height="157" Fill="#090B19" RadiusX="6" RadiusY="6" Stroke="#777696" StrokeThickness="1.5"/>
+  <Canvas Canvas.Left="22" Canvas.Top="9" Width="266" Height="143" ClipToBounds="True" Background="{StaticResource Sky}">
+   <Path Fill="#3A4FFEFF" Data="M-10,54 Q100,-14 300,11 Q112,-22 -10,29Z"/>
+   <Ellipse Width="61" Height="61" Fill="#FFFFCFBB" Canvas.Left="158" Canvas.Top="31"/>
+   <Path Fill="#C984C5" Data="M0,78 L35,58 62,72 88,68 132,84 175,72 188,84 226,62 274,74 295,150 0,149Z"/>
+   <Path Fill="{StaticResource Ridge}" Data="M-1,28 L35,52 47,49 92,80 120,72 178,100 224,78 282,102 282,153 -2,153Z"/>
+   <Path Fill="#9076FA" Data="M0,29 L35,53 48,50 92,80 53,61 49,58 38,61 16,49Z"/>
+   <Path Fill="#5142C4" Data="M75,98 L101,84 114,85 132,75 178,99 143,90 116,103Z"/>
+   <Path Fill="#2A2768" Data="M0,61 L18,65 76,96 109,103 154,122 188,112 218,90 248,84 283,48 276,157 -1,153Z"/>
+   <Path Fill="#17153F" Data="M0,79 L63,112 105,124 139,133 188,120 229,100 245,99 273,71 276,160 -2,151Z"/>
+   <Path Stroke="#A597FF" StrokeThickness="1.5" Data="M-5,86 Q80,145 167,130 T279,83"/>
+   <Path Fill="#DAD4FF" Data="M36,15h2v2h-2z M95,29h1v1h-1z M113,11h2v2h-2z M72,23h1v1h-1z M229,22h1v1h-1z M142,36h1v1h-1z M56,5h1v1h-1z M126,44h1v1h-1z"/>
+  </Canvas>
+  <Rectangle Canvas.Left="146" Canvas.Top="155" Height="2" Width="19" RadiusX="1" Fill="#8879DB"/>
+  <Ellipse Canvas.Left="276" Canvas.Top="155" Width="2.5" Height="2.5" Fill="#91EEDF"/>
+  <Canvas x:Name="LaptopBase" Visibility="Collapsed">
+   <Ellipse Canvas.Top="185" Canvas.Left="7" Width="296" Height="12" Fill="#55020214"/>
+   <Path Data="M1,184 L309,184 307,188 Q305,191 298,191 H12 Q4,191 1,184Z" Fill="#4B4D69" Stroke="#1B192B"/>
+   <Path Data="M18,160 H292 L309,184 H1Z" Stroke="#999BBD" StrokeThickness=".9">
+    <Path.Fill>
+     <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+      <GradientStop Color="#343351"/><GradientStop Color="#9899B4" Offset="1"/>
+     </LinearGradientBrush>
+    </Path.Fill>
+   </Path>
+   <Path Data="M35,163 H275 L281,174 H29Z" Fill="#17182D"/>
+   <Path Data="M33,166H277 M31,170H279 M138,170H172" Stroke="#615F79" StrokeThickness="0.95"/>
+   <Path Data="M41,168 H271" Stroke="#615F79" StrokeThickness="11" StrokeDashArray=".08 1"/>
+   <Path Data="M122,176 H188 L189,182 H121Z" Fill="#757593" Stroke="#535573" StrokeThickness=".8"/>
+   <Path Data="M122,184 H188 Q186,187 183,187 H126 Q123,187 122,184Z" Fill="#2A2B42"/>
+  </Canvas>
+ </Canvas>
+</Viewbox>

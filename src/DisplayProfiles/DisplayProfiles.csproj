@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>Monitor.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DisplayProfiles</AssemblyName>
+    <Product>Display Profiles</Product>
+    <Description>Perfiles locales de pantallas integradas y monitores externos</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Core/Core.csproj"/>
+    <Resource Include="Monitor.ico"/>
+    <Compile Include="../UpdateShared/Package.cs"/>
+    <EmbeddedResource Include="../../UpdateKey.txt" LogicalName="DisplayProfiles.UpdateKey"/>
+    <EmbeddedResource Include="../../GitHub.txt" LogicalName="DisplayProfiles.GitHub"/>
+    <InternalsVisibleTo Include="Tests"/>
+    <EmbeddedResource Include="../../PayPal.txt" LogicalName="DisplayProfiles.PayPal.txt"/>
+    <None Include="../../PayPal.txt" Link="PayPal.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+  </ItemGroup>
+</Project>

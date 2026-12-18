@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>DisplayProfiles.Updater</AssemblyName>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>../DisplayProfiles/app.manifest</ApplicationManifest>
+    <ApplicationIcon>../DisplayProfiles/Monitor.ico</ApplicationIcon>
+    <Product>Display Profiles</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../UpdateShared/Package.cs" />
+    <EmbeddedResource Include="../../UpdateKey.txt" LogicalName="DisplayProfiles.UpdateKey" />
+  </ItemGroup>
+</Project>
