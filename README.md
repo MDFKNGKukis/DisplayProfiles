@@ -40,11 +40,17 @@ Screenshots show the OLED theme with simulated hardware and example rules. Contr
 
 ## Updates and local data
 
-Use **Update → Check for updates** to check public stable releases on demand. Compatible updates reuse your installed runtime. During private review, download the full portable ZIP from GitHub while signed in. If you used a higher-numbered test build, exit it from the tray and launch the official portable from a new folder.
+Display Profiles checks GitHub once each time the app starts, including in the system tray. **Update** turns your accent color when a newer stable release is available. Use **Check for updates** to refresh manually. Installation always requires confirmation. Compatible updates reuse the installed runtime.
+
+Public builds check anonymously. Private reviewers can use a separately configured local GitHub CLI session or download the full portable ZIP while signed in. If you used a higher-numbered test build, exit it from the tray and launch the official portable from a new folder.
 
 Profiles, rules and history stay in `%LOCALAPPDATA%\DisplayProfiles`. Close the app before backing up this folder. Review diagnostic exports for identifying information before sharing.
 
 [Update guide](docs/Updates.md) · [Security](SECURITY.md) · [Third-party notices](docs/Third-party.md) · [Optional PayPal support](docs/Support.md)
+
+## Contributors
+
+[MDFKNGKukis](https://github.com/MDFKNGKukis) created the project, defines how it works and tests it on real hardware. [OpenAI Codex](https://openai.com/codex/) contributed to the implementation, automated tests and documentation as an AI coding assistant.
 
 ## Build from source
 

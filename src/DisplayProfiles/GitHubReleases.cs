@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 
 namespace DisplayProfiles.Updates;
 
-internal sealed record Release(Version Version,string Tag,Uri? Download,int Size,string? Digest);
+internal sealed record Release(Version Version,string Tag,Uri? Download,int Size,string? Digest,long? AssetId=null);
 
 internal sealed class GitHubReleases
 {
@@ -30,11 +30,14 @@ internal sealed class GitHubReleases
         {Timeout=TimeSpan.FromSeconds(30)};
     readonly HttpClient client;
     readonly string repo;
+    readonly GitHubCli? cli;
+    internal bool PrivateAccess=>cli!=null;
     internal string Project=>"https://github.com/"+repo;
     internal GitHubReleases(string name,HttpClient? testClient=null)
     {
         repo=Repository(name)??throw new ArgumentException(Lang.Tr("Invalid repository."));
         client=testClient??Network;
+        if(testClient==null)cli=GitHubCli.ForRepository(repo);
     }
     internal static string? Repository(string? input)
     {
@@ -74,20 +77,27 @@ internal sealed class GitHubReleases
             if(response.StatusCode!=HttpStatusCode.OK)throw new HttpRequestException(Lang.Tr("GitHub returned an unexpected response."));
             if(response.Content.Headers.ContentLength>limit)throw new InvalidDataException(Lang.Tr("Download too large."));
             using var stream=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
-            using var output=new MemoryStream();
-            byte[] buffer=new byte[32768];
-            int count;
-            while((count=await stream.ReadAsync(buffer,token).ConfigureAwait(false))>0){
-                if(output.Length+count>limit)throw new InvalidDataException(Lang.Tr("Download limit exceeded."));
-                output.Write(buffer,0,count);
-            }
-            return output.ToArray();
+            return await ReadBounded(stream,limit,token).ConfigureAwait(false);
         }
         throw new InvalidDataException(Lang.Tr("Could not validate the download destination."));
     }
+    internal static async Task<byte[]> ReadBounded(Stream stream,int limit,CancellationToken token)
+    {
+        using var output=new MemoryStream();
+        byte[] buffer=new byte[32768];
+        int count;
+        while((count=await stream.ReadAsync(buffer,token).ConfigureAwait(false))>0){
+            if(output.Length+count>limit)throw new InvalidDataException(Lang.Tr("Download limit exceeded."));
+            output.Write(buffer,0,count);
+        }
+        return output.ToArray();
+    }
+
     internal async Task<Release> Check(CancellationToken token)
     {
-        var data=await Get(new Uri($"https://api.github.com/repos/{repo}/releases/latest"),1024*1024,false,token).ConfigureAwait(false);
+        const int limit=1024*1024;
+        var data=cli!=null?await cli.Read(null,limit,token).ConfigureAwait(false)
+            :await Get(new Uri($"https://api.github.com/repos/{repo}/releases/latest"),limit,false,token).ConfigureAwait(false);
         using var doc=JsonDocument.Parse(data);
         var root=doc.RootElement;
         string tag=root.GetProperty("tag_name").GetString()??"";
@@ -101,7 +111,9 @@ internal sealed class GitHubReleases
             if(size is <=0 or >Package.MaxBytes || item.GetProperty("browser_download_url").GetString()!=expected)
                 throw new InvalidDataException(Lang.Tr("The package does not match the selected repository."));
             string? digest=item.TryGetProperty("digest",out var hash)?hash.GetString():null;
-            return new(version,tag,new Uri(expected),size,digest);
+            long? id=cli!=null?item.GetProperty("id").GetInt64():null;
+            if(id is <=0)throw new InvalidDataException(Lang.Tr("Invalid download."));
+            return new(version,tag,new Uri(expected),size,digest,id);
         }
         return new(version,tag,null,0,null);
     }
@@ -110,7 +122,9 @@ internal sealed class GitHubReleases
         var address=release.Download??throw new InvalidDataException(Lang.Tr("The compact update is missing."));
         if(address.AbsoluteUri!=$"{Project}/releases/download/{release.Tag}/{Package.Asset}" || release.Version<=Current)
             throw new InvalidDataException(Lang.Tr("Invalid download."));
-        var data=await Get(address,release.Size,true,token).ConfigureAwait(false);
+        var data=cli!=null && release.AssetId is >0
+            ?await cli.Read(release.AssetId,release.Size,token).ConfigureAwait(false)
+            :await Get(address,release.Size,true,token).ConfigureAwait(false);
         if(data.Length!=release.Size || release.Digest!=null &&
             !string.Equals("sha256:"+Convert.ToHexString(SHA256.HashData(data)),release.Digest,StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException(Lang.Tr("The download does not match the GitHub release."));

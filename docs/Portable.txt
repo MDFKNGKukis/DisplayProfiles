@@ -18,7 +18,8 @@ Other display languages use English.
 
 Updating
 
-Use Update > Check for updates for public stable releases.
+The app checks GitHub once at startup. Update lights up in your accent color when a newer
+release is available. Use Update > Check for updates to check again. Installation requires confirmation.
 To replace an early test build or install a full release, exit the old app from the system tray
 and extract the new portable ZIP to a separate folder. If Start with Windows was enabled,
 enable it again from the new folder. Settings are stored in %LOCALAPPDATA%\DisplayProfiles.

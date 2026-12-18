@@ -14,10 +14,12 @@ namespace DisplayProfiles;
 
 public partial class Shell
 {
+    const int UpdatePage=5;
+    bool checkedOnStartup;
     GitHubReleases? releases;
     Release? available;
     CancellationTokenSource? updateRequest;
-    string updateResult=Lang.Tr("Stable releases are checked only when you request it.");
+    string updateResult=Lang.Tr("Updates are checked once at startup. Installation requires your confirmation.");
     string updateColor=Muted;
 
     void LoadRepository()
@@ -49,6 +51,8 @@ public partial class Shell
             install.Margin=new(0,12,0,0);
             box.Children.Add(install);
         }
+        if(releases?.PrivateAccess==true)
+            box.Children.Add(Text(Lang.Tr("Private releases via GitHub CLI on this PC"),12,Muted));
         Add(Subtitle(Lang.Tr("Updates")),Card(box));
         var project=Btn(Lang.Tr("Open on GitHub"),OpenProject,false,"\uE8A7");
         project.IsEnabled=releases!=null;
@@ -63,11 +67,19 @@ public partial class Shell
     void UpdateStatus(string message,string color=Muted)
     {
         updateResult=message;updateColor=color;
-        if(page==5 && !editing && !closed)Draw();
+        if(page==UpdatePage && !editing && !closed)Draw();
     }
+    void CheckUpdatesOnce()
+    {
+        if(checkedOnStartup || closed)return;
+        checkedOnStartup=true;
+        StartUpdate(false);
+    }
+
     async void StartUpdate(bool install)
     {
-        if(updateRequest!=null || releases==null || busy || editing || suspended || closed)return;
+        if(updateRequest!=null || releases==null || closed)return;
+        if(install && (busy || editing || suspended))return;
         var release=available;
         if(install){
             if(release?.Download==null)return;
@@ -77,18 +89,22 @@ public partial class Shell
             if(MessageBox.Show(this,Lang.Format($"Download version {GitHubReleases.Label(release.Version)} from {releases.Project}?\n\nThe app will verify the signature and restart. Your profiles will be kept."),
                 Lang.Tr("Update Display Profiles"),MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         }
-        using var token=updateRequest=new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        using var token=updateRequest=new CancellationTokenSource(TimeSpan.FromSeconds(install?60:12));
         try{
             if(!install){
-                available=null;
                 UpdateStatus(Lang.Tr("Checking GitHub for a stable release…"));
                 var latest=await releases.Check(token.Token);
-                if(latest.Version<=GitHubReleases.Current)
+                if(closed)return;
+                token.Token.ThrowIfCancellationRequested();
+                // Keep the last confirmed result through network errors. Full-only releases
+                // also light up the navigation, but cannot use the compact installer.
+                available=latest.Version>GitHubReleases.Current?latest:null;
+                RefreshNav();
+                if(available==null)
                     UpdateStatus(Lang.Tr("You're up to date."),Green);
                 else if(latest.Download==null)
                     UpdateStatus(Lang.Format($"Version {GitHubReleases.Label(latest.Version)} is available only as a full portable download on GitHub."),Yellow);
                 else{
-                    available=latest;
                     UpdateStatus(Lang.Format($"Version {GitHubReleases.Label(latest.Version)} available   ·   {Math.Ceiling(latest.Size/1024d):N0} KB. Your installed .NET runtime will be reused."),Green);
                 }
                 return;
@@ -99,7 +115,7 @@ public partial class Shell
             UpdateStatus(Lang.Tr("Downloading and verifying the signature…"));
             byte[] bytes=await releases.Download(release!,Package.Runtime(root),token.Token);
             token.Token.ThrowIfCancellationRequested();
-            if(closed || page!=5 || editing || busy || suspended || lastAutomatic!=null || compareA!=null || !IsVisible){
+            if(closed || page!=UpdatePage || editing || busy || suspended || lastAutomatic!=null || compareA!=null || !IsVisible){
                 UpdateStatus(Lang.Tr("Restart canceled. You can try again here."),Yellow);return;
             }
             string path=Path.Combine(root,Package.Staged);
@@ -117,7 +133,7 @@ public partial class Shell
         catch(Exception){UpdateStatus(Lang.Tr("Could not complete the operation. Check your connection and try again."),Yellow);}
         finally{
             updateRequest=null;
-            if(page==5 && !closed && !editing)Draw();
+            if(page==UpdatePage && !closed && !editing)Draw();
         }
     }
 }

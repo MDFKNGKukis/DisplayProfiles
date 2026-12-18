@@ -2,11 +2,13 @@
 
 ## Installing an update
 
-1. Save your edits and finish any active game rule. Open **Update → Check for updates**. The app requests the [latest stable release](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest) only when you ask.
+1. Save your edits and finish any active game rule. Open **Update → Check for updates**. The app checks the [latest stable release](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest) once at launch, including when starting in the tray. Use this button to check again.
 2. Check the version and download size. If a compatible package is available, choose **Update and restart** and confirm.
 3. For a full release, exit the app from the tray. Extract the entire portable ZIP into a new writable folder. Open `DisplayProfiles.exe` and re-enable **Start with Windows** there if you used it before.
 
-The updater uses an anonymous request. While the project is private, sign in to GitHub in your browser and use the full portable download. Drafts and prereleases are excluded from in-app updates.
+The **Update** button uses your accent color when a newer stable release exists, even if it requires the full portable ZIP. Opening the window again from the tray does not repeat the check. A failed request preserves any release already confirmed in this session. The app never installs an update on its own.
+
+Public installations check GitHub anonymously. Private review machines can use an existing local GitHub CLI session for the embedded repository. This requires a separate per-user opt-in outside the portable folder. The optional directory setting points GitHub CLI at its own configuration. Display Profiles never reads the credentials. To disable private checks, remove the local opt-in file `%LOCALAPPDATA%\DisplayProfiles-Publisher\private-updates.txt` and restart the app. Other private reviewers can download the portable ZIP while signed in to GitHub. Drafts and prereleases are excluded.
 
 **Test builds** may have version numbers above 1.0. Switch to the official series using the full ZIP once. The updater rejects downgrades and repeated versions.
 

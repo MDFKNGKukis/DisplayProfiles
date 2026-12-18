@@ -515,7 +515,7 @@ internal static partial class UiTests
         await ExternalScreens(data);
         Console.WriteLine("OK · Apariencia y desplazamiento");
     }
-    public static void Run(bool layouts=false,bool perf=false)
+    public static void Run(bool layouts=false,bool perf=false,bool updates=false)
     {
         if(perf)System.Windows.Media.RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -526,6 +526,7 @@ internal static partial class UiTests
             {
                 var data=Path.GetFullPath(Path.Combine("diagnostics","ui-"+DateTime.Now.ToString("HHmmssfff")));
                 Directory.CreateDirectory(data);
+                if(updates){await UpdateChecks(data);return;}
                 if(perf){await Perf(data);return;}
                 if(layouts){await Layouts(data);return;}
                 var bus=new Fake();

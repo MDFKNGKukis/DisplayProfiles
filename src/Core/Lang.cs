@@ -502,7 +502,8 @@ public static class Lang
         "Snapshot " => "Captura ",
         "Software color · SDR" => "Color por software · SDR",
         "Some changes were not applied. " => "Lote incompleto. ",
-        "Stable releases are checked only when you request it." => "Se consultan las versiones estables solo cuando lo solicitas.",
+        "Updates are checked once at startup. Installation requires your confirmation." => "Se buscan actualizaciones al iniciar. La instalación requiere tu confirmación.",
+        "Version {0} available" => "Versión {0} disponible",
         "Start with Windows" => "Iniciar con Windows",
         "Start with a suggested name" => "Crear con un nombre sugerido",
         "Startup & system tray" => "Inicio y bandeja",
@@ -652,6 +653,8 @@ public static class Lang
         "{0}  ·  Priority {1}  ·  {2}" => "{0}  ·  Prioridad {1}  ·  {2}",
         "{0} of 3 channels available" => "{0} de 3 canales disponibles",
         "| VCP | Setting | Current | Raw max | Options | Status |" => "| VCP | Ajuste | Actual | Máx. bruto | Opciones | Estado |",
+        "GitHub CLI could not access this release. Check your connection and sign-in." => "GitHub CLI no pudo acceder a la versión. Revisa tu conexión y tu sesión.",
+        "Private releases via GitHub CLI on this PC" => "Versiones privadas mediante GitHub CLI en este PC",
         _ => english
     } : english;
 }

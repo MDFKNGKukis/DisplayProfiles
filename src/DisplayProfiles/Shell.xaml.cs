@@ -36,8 +36,8 @@ public partial class Shell:Window
     readonly string[] titles=[Lang.Tr("Home"),Lang.Tr("My profiles"),Lang.Tr("Rules & shortcuts"),Lang.Tr("Diagnostics"),Lang.Tr("Preferences"),Lang.Tr("Update")];
     readonly string[] glyphs=["\uE80F","\uE8B7","\uE945","\uE9D9","\uE713","\uEB51"];
     string? configWarning;
-    public Shell(bool startHidden=false) : this(new MonitorService(),Displays.List,Program.Root,startHidden){}
-    public Shell(MonitorService api,Func<List<Display>> detect,string storage,bool startHidden=false)
+    public Shell(bool startHidden=false) : this(new MonitorService(),Displays.List,Program.Root,startHidden,checkOnStartup:true){}
+    public Shell(MonitorService api,Func<List<Display>> detect,string storage,bool startHidden=false,bool checkOnStartup=false)
     {
         service=api;enumerate=detect;dataRoot=storage;
         config=Path.Combine(storage,"preferencias.json");
@@ -104,6 +104,9 @@ public partial class Shell:Window
             UpdateTray();
             tray.Visible=true;
             if(startHidden)Dispatcher.BeginInvoke(StartSession);
+            // The HWND is created once, including when starting directly in the tray.
+            // Restoring the window, reconnecting a monitor and navigating do not poll GitHub.
+            if(checkOnStartup)Dispatcher.BeginInvoke(DispatcherPriority.Background,new Action(CheckUpdatesOnce));
         };
         topology.Tick+=async (_,_)=>{
             topology.Stop();
@@ -195,11 +198,17 @@ public partial class Shell:Window
     {
         for(int i=0;i<nav.Count;i++)
         {
-            var color=i==page?Accent:Muted;
-            nav[i].Content=Line(Glyph(glyphs[i],color),Text(titles[i],14,color,i==page));
-            nav[i].Background=Paint(i==page?"Selected":"Sidebar");
-            nav[i].BorderBrush=Paint(Accent);
+            bool highlight=i==UpdatePage && available!=null;
+            string color=highlight?"OnAccent":i==page?Accent:Muted;
+            nav[i].Content=Line(Glyph(glyphs[i],color),Text(titles[i],14,color,highlight || i==page));
+            nav[i].Background=Paint(highlight?Accent:i==page?"Selected":"Sidebar");
+            nav[i].BorderBrush=Paint(highlight?"OnAccent":Accent);
             nav[i].BorderThickness=new(i==page?3:0,0,0,0);
+            if(i==UpdatePage){
+                string hint=available==null?"":Lang.Format($"Version {Updates.GitHubReleases.Label(available.Version)} available");
+                nav[i].ToolTip=highlight?hint:null;
+                System.Windows.Automation.AutomationProperties.SetName(nav[i],highlight?titles[i]+" · "+hint:titles[i]);
+            }
         }
     }
     void Draw()

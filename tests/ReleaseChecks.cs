@@ -22,6 +22,22 @@ internal static class ReleaseChecks
         throw new Exception("Se aceptó una actualización no válida.");
     }
 
+    // Explicit, opt-in integration check. Never run as part of the offline tests.
+    internal static async Task PrivateRelease()
+    {
+        using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        string repo=GitHubReleases.BuiltIn()!;
+        var github=new GitHubReleases(repo);
+        Check(github.PrivateAccess && !new GitHubReleases("Owner/Other").PrivateAccess);
+        var release=await github.Check(timeout.Token);
+        Check(release.AssetId is >0);
+        var zip=await GitHubCli.ForRepository(repo)!.Read(release.AssetId,release.Size,timeout.Token);
+        Check(zip.Length==release.Size);
+        var verified=Package.Verify(zip,new Version(0,9,0),release.Version,
+            Package.Runtime(Path.Combine("dist","portable")),Package.PublicKey());
+        Console.WriteLine($"OK · Private GitHub release {release.Tag} · verified {verified.Files.Count} signed files. No installation.");
+    }
+
     internal static async Task Run()
     {
         const string repo="Owner/DisplayProfiles",tag="v100.0.0";
