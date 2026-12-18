@@ -13,14 +13,14 @@ public partial class Shell
         if(s.ColorInfo!="")Add(Hint(s.ColorInfo));
         foreach(var k in selected.Keys.Except(s.Colors.Keys).ToArray()){
             int saved=selected[k];
-            Add(Check(ColorLevel.Name(k)+" · sin acceso",true,on=>{
+            Add(Check(ColorLevel.Name(k)+Lang.Tr(" · unavailable"),true,on=>{
                 if(on)selected[k]=saved;else selected.Remove(k);
             }));
         }
         foreach(var group in s.Colors.GroupBy(x=>x.Key>=100))
         {
-            Add(EditorSection(group.Key?"Color por software · SDR":"Color personalizado AMD",group.Key?"Color SDR":"Color AMD"));
-            Add(Hint(group.Key?"Gamma 100 equivale a 1,00. Calidez positiva reduce el azul. Windows o un juego pueden restablecer estos valores.":"El brillo de color modifica la imagen y se controla por separado del brillo de Windows."));
+            Add(EditorSection(group.Key?Lang.Tr("Software color · SDR"):Lang.Tr("AMD Custom Color"),group.Key?Lang.Tr("SDR color"):Lang.Tr("AMD color")));
+            Add(Hint(group.Key?Lang.Tr("Gamma 100 equals 1.00. Positive warmth reduces blue. Windows or a game may reset these values."):Lang.Tr("Color brightness changes the image independently of Windows brightness.")));
             foreach(var (key,level) in group)
             {
                 var label=ColorLevel.Name(key);
@@ -43,8 +43,8 @@ public partial class Shell
                 use.Unchecked+=(_,_)=>Sync();
                 slider.ValueChanged+=(_,_)=>{if(use.IsChecked!=true)use.IsChecked=true;else Sync();};
                 number.TextAlignment=System.Windows.TextAlignment.Right;
-                var reset=IconButton("Restaurar valor inicial · "+level.Value,"\uE7A7",()=>slider.Value=level.Value);
-                var factory=IconButton("Predeterminado · "+level.Default,"\uE777",()=>slider.Value=level.Default);
+                var reset=IconButton(Lang.Tr("Restore initial value · ")+level.Value,"\uE7A7",()=>slider.Value=level.Value);
+                var factory=IconButton(Lang.Tr("Default · ")+level.Default,"\uE777",()=>slider.Value=level.Default);
                 var value=Line(FineSlider(slider,number),reset,factory);
                 use.VerticalAlignment=System.Windows.VerticalAlignment.Center;
                 Add(Card(Row(use,value),10));

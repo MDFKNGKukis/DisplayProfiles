@@ -49,7 +49,7 @@ internal sealed class WindowsPanelBrightness : IPanelBrightness
                     if(item["Active"] is not true || item["InstanceName"] is not string name ||
                         !MatchesInstance(d.Instance,name) ||
                         exact!=null && !name.Equals(exact,StringComparison.OrdinalIgnoreCase))continue;
-                    if(found!=null)throw new IOException("Windows informa varias instancias activas para esta pantalla.");
+                    if(found!=null)throw new IOException(Lang.Tr("Windows reports multiple active instances of this display."));
                     found=(ManagementObject)item.Clone();
                 }
             }
@@ -59,29 +59,29 @@ internal sealed class WindowsPanelBrightness : IPanelBrightness
     }
     static PanelState Query(Display d)
     {
-        if(!d.IsInternal)throw new IOException("Se requiere una pantalla integrada.");
+        if(!d.IsInternal)throw new IOException(Lang.Tr("A built-in display is required."));
         Displays.Resolve(d);
         using var reader=Find(d,"WmiMonitorBrightness");
-        if(reader==null)return new(-1,[],false,"El controlador no ofrece brillo de Windows para esta pantalla.");
+        if(reader==null)return new(-1,[],false,Lang.Tr("The driver does not offer Windows brightness for this display."));
         string name=(string)reader["InstanceName"];
         if(reader["CurrentBrightness"] is not byte current || current>100)
-            return new(-1,[],false,"Windows no informó un brillo válido."){InstanceName=name};
+            return new(-1,[],false,Lang.Tr("Windows did not report a valid brightness level.")){InstanceName=name};
         int[] levels=reader["Level"] is byte[] steps
             ? steps.Select(x=>(int)x).Distinct().Order().ToArray() : [];
         string? reason=null;
-        if(!d.Unique)reason="Hay varias rutas para la pantalla. Solo lectura.";
+        if(!d.Unique)reason=Lang.Tr("Multiple display paths detected. Read only.");
         else if(levels.Length<2 || levels[^1]>100 || !levels.Contains(current))
-            reason="El controlador no confirmó los niveles de brillo disponibles. Solo lectura.";
+            reason=Lang.Tr("The driver did not confirm the available brightness levels. Read only.");
         else
         {
             try
             {
                 using var writer=Find(d,"WmiMonitorBrightnessMethods",name);
-                if(writer==null)reason="Windows solo permite consultar el brillo de esta pantalla.";
+                if(writer==null)reason=Lang.Tr("Windows only allows reading brightness on this display.");
             }
             catch(Exception ex) when(ex is ManagementException or UnauthorizedAccessException or IOException or System.Runtime.InteropServices.COMException)
             {
-                reason="Brillo solo de lectura. "+ex.Message;
+                reason=Lang.Tr("Read-only brightness. ")+ex.Message;
             }
         }
         return new(current,levels,reason==null,reason){InstanceName=name};
@@ -105,12 +105,12 @@ internal sealed class WindowsPanelBrightness : IPanelBrightness
     {
         if(!d.Unique || !d.IsInternal || !expected.Supports(percent) ||
             !MatchesInstance(d.Instance,expected.InstanceName))
-            throw new IOException("El nivel o la identidad de la pantalla integrada no es válido.");
+            throw new IOException(Lang.Tr("Invalid built-in display or brightness level."));
         using var writer=Find(d,"WmiMonitorBrightnessMethods",expected.InstanceName)
-            ?? throw new IOException("Ya no se encuentra el control de brillo de la pantalla integrada.");
+            ?? throw new IOException(Lang.Tr("Built-in brightness control is no longer available."));
         using var input=writer.GetMethodParameters("WmiSetBrightness");
         input["Timeout"]=0u;
-        if(!expected.SameReading(Query(d)))throw new IOException("El brillo o la pantalla cambió antes de aplicar.");
+        if(!expected.SameReading(Query(d)))throw new IOException(Lang.Tr("Brightness or the display changed before applying."));
         Displays.Resolve(d);
         beforeWrite();
         void Send(int level)
@@ -119,7 +119,7 @@ internal sealed class WindowsPanelBrightness : IPanelBrightness
             using var result=writer.InvokeMethod("WmiSetBrightness",input,
                 new InvokeMethodOptions{Timeout=TimeSpan.FromSeconds(4)});
             if(result?.Properties.Cast<PropertyData>().FirstOrDefault(p=>p.Name=="ReturnValue")?.Value
-                is uint status && status!=0)throw new IOException($"Windows rechazó la orden de brillo ({status}).");
+                is uint status && status!=0)throw new IOException(Lang.Format($"Windows rejected the brightness command ({status})."));
         }
         if(smooth){
             foreach(int level in Steps(expected,percent)){
@@ -130,7 +130,7 @@ internal sealed class WindowsPanelBrightness : IPanelBrightness
                 token.WaitHandle.WaitOne(Math.Max(0,85-(int)clock.ElapsedMilliseconds));
                 // Do not queue additional intermediate values behind a slow WMI provider.
                 using var reading=Find(d,"WmiMonitorBrightness",expected.InstanceName);
-                if(reading==null)throw new IOException("La pantalla se desconectó durante la transición.");
+                if(reading==null)throw new IOException(Lang.Tr("The display disconnected during the transition."));
                 if(reading["CurrentBrightness"] is not byte actual || actual!=level)break;
             }
             token.ThrowIfCancellationRequested();

@@ -11,9 +11,6 @@ namespace DisplayProfiles;
 
 internal static partial class Ui
 {
-    // Las claves base son el texto español. Otros idiomas pueden aportar diccionarios WPF
-    // con claves "ui.<texto base>" sin tocar el motor ni el formato de perfiles.
-    internal static string Localize(string text)=>Application.Current?.TryFindResource("ui."+text) as string ?? text;
     public const string Muted="Muted", Accent="Accent", Green="Good", Yellow="Warning", White="Ink";
     static readonly Dictionary<string,SolidColorBrush> colors=[];
     public static SolidColorBrush Paint(string hex)
@@ -29,7 +26,7 @@ internal static partial class Ui
         return brush;
     }
     public static TextBlock Text(string text,double size=14,string color=White,bool strong=false,double after=0)
-        =>new(){Text=Localize(text),Foreground=Paint(color),FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
+        =>new(){Text=text,Foreground=Paint(color),FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
             TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,0,after)};
     public static TextBlock Glyph(string code,string color=Accent,double size=17)
     {
@@ -65,7 +62,7 @@ internal static partial class Ui
         CornerRadius=new(8),Margin=new(0,0,0,12),Padding=new(padding),Child=child};
     public static Button Btn(string name,Action click,bool primary=false,string? icon=null)
     {
-        var b=new Button{Content=Localize(name),VerticalAlignment=VerticalAlignment.Center};
+        var b=new Button{Content=name,VerticalAlignment=VerticalAlignment.Center};
         if(primary) {b.Background=Paint(Accent);b.Foreground=Paint("OnAccent");}
         if(icon!=null) b.Content=Line(Glyph(icon,primary?"OnAccent":White,14),Text(name,13,primary?"OnAccent":White,true));
         b.Click+=(_,_)=>click();
@@ -79,7 +76,7 @@ internal static partial class Ui
     }
     public static CheckBox Check(string name,bool initial,Action<bool>? action=null)
     {
-        var c=new CheckBox{Content=Localize(name),IsChecked=initial,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,4,0,4)};
+        var c=new CheckBox{Content=name,IsChecked=initial,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,4,0,4)};
         if(action!=null)c.Click+=(_,_)=>action(c.IsChecked==true);
         return c;
     }

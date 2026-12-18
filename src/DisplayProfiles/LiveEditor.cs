@@ -20,7 +20,7 @@ public partial class Shell
         if(live!=null || snap==null || finishingLive || !editing || suspended || !snap.Monitor.Unique)return;
         live=new(service,snap,history);
         liveStop=new();
-        SetStatus("Vista previa en vivo · Los deslizadores modifican temporalmente la pantalla.",Accent);
+        SetStatus(Lang.Tr("Live preview · Sliders temporarily change your display."),Accent);
     }
 
     void QueueLive(int key,int? value)
@@ -45,12 +45,12 @@ public partial class Shell
                 {
                     await Task.Run(()=>session.Change(key,value,token),token);
                     if(!finishingLive && !token.IsCancellationRequested)
-                        SetStatus(session.HasChanges?"Vista previa en vivo · Cambios temporales.":"Vista previa en vivo · Valores iniciales.",Accent);
+                        SetStatus(session.HasChanges?Lang.Tr("Live preview · Temporary changes."):Lang.Tr("Live preview · Initial settings."),Accent);
                 }
                 catch(Exception ex) when(ex is not OperationCanceledException)
                 {
                     liveQueue.Remove(key);
-                    Warn("Vista previa · "+ex.Message);
+                    Warn(Lang.Tr("Preview · ")+ex.Message);
                 }
             }
         }
@@ -70,7 +70,7 @@ public partial class Shell
         {
             await liveWorker;
             if(session.Used && snap!=null && !stop.IsCancellationRequested){
-                SetStatus(keep==null?"Restaurando la pantalla…":"Verificando los ajustes…",Accent);
+                SetStatus(keep==null?Lang.Tr("Restoring display…"):Lang.Tr("Verifying settings…"),Accent);
                 var d=snap.Monitor;
                 var updated=await Task.Run(()=>{
                     session.Restore(stop.Token,keep);
@@ -81,17 +81,17 @@ public partial class Shell
                 CheckActiveReading();
             }
             if(stop.IsCancellationRequested){
-                Warn("Vista previa interrumpida. Revisa la copia de edición en Mis perfiles → Recuperar copia.");
+                Warn(Lang.Tr("Live preview interrupted. Check My profiles → Restore backup."));
                 return false;
             }
-            SetStatus(keep==null?"Vista previa finalizada.":"Ajustes verificados.");
+            SetStatus(keep==null?Lang.Tr("Preview finished."):Lang.Tr("Settings verified."));
             return true;
         }
         catch(Exception ex)
         {
             active=null;
             snap=null;
-            Warn("No se pudo confirmar la restauración. "+ex.Message+" Actualiza la pantalla.");
+            Warn(Lang.Tr("Could not confirm restoration. ")+ex.Message+Lang.Tr(" Refresh the display."));
             return false;
         }
         finally

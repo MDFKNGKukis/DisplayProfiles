@@ -6,7 +6,7 @@ $public=Join-Path $project 'UpdateKey.txt'
 $folder=Join-Path $env:LOCALAPPDATA 'DisplayProfiles-Publisher'
 $private=Join-Path $folder 'DisplayProfiles.key'
 if((Test-Path -LiteralPath $public) -or (Test-Path -LiteralPath $private)){
-    throw 'Ya hay una clave. No se ha sustituido.'
+    throw 'Key already exists. No files were changed.'
 }
 [IO.Directory]::CreateDirectory($folder) | Out-Null
 $signer=[Security.Cryptography.ECDsaCng]::new(256)
@@ -20,4 +20,4 @@ try{
     if($secret){[Array]::Clear($secret,0,$secret.Length)}
     $signer.Dispose()
 }
-Write-Output 'Clave local protegida creada. El repositorio solo necesita UpdateKey.txt.'
+Write-Output 'Created a protected local key. Only UpdateKey.txt goes in the repository.'

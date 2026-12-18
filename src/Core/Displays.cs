@@ -143,8 +143,8 @@ public static unsafe class Displays
             string id=product+"-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                 hasSerial ? serial+hash : instance+hash)))[..24];
             string port=builtIn ? (path.technology & 0x7fffffff) switch {
-                6=>"Integrada (LVDS)",11=>"Integrada (eDP)",13=>"Integrada (UDI)",_=>"Integrada"
-            } : path.technology switch {10=>"DisplayPort",5=>"HDMI",4=>"DVI",0=>"VGA",_=>"Salida "+path.technology};
+                6=>Lang.Tr("Built-in (LVDS)"),11=>Lang.Tr("Built-in (eDP)"),13=>Lang.Tr("Built-in (UDI)"),_=>Lang.Tr("Built-in")
+            } : path.technology switch {10=>"DisplayPort",5=>"HDMI",4=>"DVI",0=>"VGA",_=>Lang.Tr("Output ")+path.technology};
             string mode="";
             if(path.modeIndex<nm && modes[path.modeIndex].type==1)
             {
@@ -161,7 +161,7 @@ public static unsafe class Displays
     internal static nint Resolve(Display expected)
     {
         if(!List().Contains(expected) || !Handles().TryGetValue(expected.Device,out nint handle))
-            throw new IOException("La identidad o conexión cambió. Vuelve a detectar las pantallas.");
+            throw new IOException(Lang.Tr("The display or connection changed. Detect displays again."));
         return handle;
     }
 }

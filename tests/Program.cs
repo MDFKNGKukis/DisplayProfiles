@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Threading.Tasks;
 using DisplayProfiles;
 internal static class Runner
@@ -8,6 +9,18 @@ internal static class Runner
     {
         try
         {
+            // Force the test UI language independently of the test machine's Windows settings.
+            foreach(var id in new[]{"en-US","es-CL","es-ES","de-DE"})
+            {
+                CultureInfo.CurrentUICulture=new CultureInfo(id);
+                bool es=id.StartsWith("es");
+                if(Lang.Tr("Update")!=(es?"Actualizar":"Update") ||
+                   Lang.Format($"Return to {"Mi perfil"}")!=(es?"Volver a Mi perfil":"Return to Mi perfil"))
+                    throw new Exception("Display language selection failed.");
+            }
+            CultureInfo.DefaultThreadCurrentUICulture=CultureInfo.CurrentUICulture=
+                new CultureInfo(args is ["--english"] ? "en-US" : "es-CL");
+            if(args is ["--english"]){UiTests.Run(true);return 0;}
             // Proceso auxiliar de la prueba WPF. Fin explícito, EOF o plazo máximo.
             if(args is ["--automation-child"])
             {

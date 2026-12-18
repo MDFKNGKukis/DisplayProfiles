@@ -73,7 +73,7 @@ public partial class Shell
     static FrameworkElement FineSlider(Slider slider,TextBlock label)
     {
         string name=AutomationProperties.GetName(slider);
-        slider.ToolTip="Mayús + arrastrar para ajustar con precisión. También puedes usar ← y →.";
+        slider.ToolTip=Lang.Tr("Shift + drag for fine adjustments. You can also use ← and →.");
         double? anchor=null;
         double start=0;
         slider.PreviewMouseLeftButtonDown+=(_,e)=>{
@@ -106,7 +106,7 @@ public partial class Shell
                 else slider.Value=Math.Clamp(slider.Value+direction*slider.SmallChange,slider.Minimum,slider.Maximum);
             });
             b.Width=28;b.Height=28;b.FontSize=16;b.Padding=new(0);b.Margin=new(6,0,6,0);
-            b.ToolTip=(direction<0?"Reducir ":"Aumentar ")+name;
+            b.ToolTip=(direction<0?Lang.Tr("Decrease "):Lang.Tr("Increase "))+name;
             AutomationProperties.SetName(b,(string)b.ToolTip);
             return b;
         }

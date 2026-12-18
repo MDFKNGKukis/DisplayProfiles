@@ -91,9 +91,9 @@ public partial class Shell
 
     Button NewProfile()
     {
-        var b=Btn("Nuevo perfil",()=>Edit(null),true,"\uE710");
+        var b=Btn(Lang.Tr("New profile"),()=>Edit(null),true,"\uE710");
         b.IsEnabled=CanCaptureProfile;
-        if(!b.IsEnabled) b.ToolTip="Selecciona una pantalla con controles disponibles.";
+        if(!b.IsEnabled) b.ToolTip=Lang.Tr("Select a display with available controls.");
         return b;
     }
 
@@ -101,15 +101,15 @@ public partial class Shell
     {
         var match=active==null?prefs.Profiles.FirstOrDefault(p=>p.Matches(snap) && Usable(p)):null;
         var current=active??match;
-        var title=Text(current?.Name??(target==null?"Sin pantalla":"Ajustes actuales"),26,White,true);
+        var title=Text(current?.Name??(target==null?Lang.Tr("No display"):Lang.Tr("Current settings")),26,White,true);
         title.TextWrapping=TextWrapping.NoWrap;
         title.TextTrimming=TextTrimming.CharacterEllipsis;
         title.ToolTip=title.Text;
-        var line=Row(title,current==null?new Border():IconButton("Editar perfil","\uE70F",()=>Edit(current)));
+        var line=Row(title,current==null?new Border():IconButton(Lang.Tr("Edit profile"),"\uE70F",()=>Edit(current)));
         line.HorizontalAlignment=HorizontalAlignment.Left;
-        var state=Text(active!=null?"PERFIL ACTIVO":match!=null?"COINCIDE CON":"EN PANTALLA",11.5,Accent,true,6);
-        var info=Text(target==null?"Selecciona una pantalla para empezar.":string.Join("   ·   ",
-            new[]{target.Mode,target.IsInternal?"Integrada":target.Port,target.Gpu}.Where(x=>x!="")),13,Muted,false,17);
+        var state=Text(active!=null?Lang.Tr("ACTIVE PROFILE"):match!=null?Lang.Tr("MATCHES"):Lang.Tr("ON SCREEN"),11.5,Accent,true,6);
+        var info=Text(target==null?Lang.Tr("Choose a display to get started."):string.Join("   ·   ",
+            new[]{target.Mode,target.IsInternal?Lang.Tr("Built-in"):target.Port,target.Gpu}.Where(x=>x!="")),13,Muted,false,17);
         var data=Line();
         void Metric(string label,string value){
             var block=Stack(Text(label,12,Muted,false,2),Text(value,17,White,true));
@@ -117,11 +117,11 @@ public partial class Shell
         }
         if(snap!=null)
         {
-            if(snap.Panel?.Percent is >=0 and <=100)Metric("Brillo",PanelValue(snap.Panel.Percent));
-            else if(snap.Find(16)?.Value is uint brightness)Metric("Brillo",brightness+(snap.Find(16)?.Max==100?" %":""));
+            if(snap.Panel?.Percent is >=0 and <=100)Metric(Lang.Tr("Brightness"),PanelValue(snap.Panel.Percent));
+            else if(snap.Find(16)?.Value is uint brightness)Metric(Lang.Tr("Brightness"),brightness+(snap.Find(16)?.Max==100?" %":""));
             if(snap.Vibrance?.Percent is >=0 and <=100)Metric(ColorName,VibranceValue(snap.Vibrance.Percent));
-            if(snap.Colors.TryGetValue(16,out var temp))Metric("Temperatura",temp.Value+" K");
-            else if(snap.Find(18)?.Value is uint contrast)Metric("Contraste",contrast.ToString());
+            if(snap.Colors.TryGetValue(16,out var temp))Metric(Lang.Tr("Temperature"),temp.Value+" K");
+            else if(snap.Find(18)?.Value is uint contrast)Metric(Lang.Tr("Contrast"),contrast.ToString());
         }
         var details=Stack(state,line,info,data);
         details.Margin=new(22,17,0,18);
@@ -138,15 +138,15 @@ public partial class Shell
         if(target?.IsInternal==true && !CanCaptureProfile)Add(Hint(PanelStatus()));
         var all=prefs.Profiles.Where(p=>p.MonitorId==target?.Id).OrderByDescending(p=>p.Favorite).ToList();
         var newButton=NewProfile();
-        var section=Row(Subtitle("Perfiles de esta pantalla"),newButton);
+        var section=Row(Subtitle(Lang.Tr("Profiles for this display")),newButton);
         section.Margin=new(0,0,0,9);
         Add(section);
         if(all.Count==0)
-            Add(Card(Stack(Text("Aún no hay perfiles para esta pantalla",15,White,true,6),
-                Text("Crea uno con los ajustes actuales o importa un archivo desde Mis perfiles.",13,Muted))));
+            Add(Card(Stack(Text(Lang.Tr("No profiles for this display yet"),15,White,true,6),
+                Text(Lang.Tr("Create one using your current settings or import a file from My profiles."),13,Muted))));
         else Add(ProfileTable(all.Take(5)));
         if(all.Count>5 || prefs.Profiles.Count>all.Count)
-            Add(Actions(Btn("Ver todos los perfiles",()=>Navigate(1))));
+            Add(Actions(Btn(Lang.Tr("View all profiles"),()=>Navigate(1))));
     }
 
     Border ProfileTable(System.Collections.Generic.IEnumerable<Profile> profiles)
@@ -161,38 +161,38 @@ public partial class Shell
 
     FrameworkElement Quick(Profile p)
     {
-        var conflict=p.Conflict(snap) ?? (p.PanelBrightness.HasValue && PanelBlocked()?"Brillo de Windows bloqueado por una verificación"
+        var conflict=p.Conflict(snap) ?? (p.PanelBrightness.HasValue && PanelBlocked()?Lang.Tr("Windows brightness locked after verification")
             :p.ForDisplay(snap!.Monitor).Values.Keys.Any(IsBlocked) || p.DigitalVibrance.HasValue && VibranceBlocked()
-            ?"Bloqueado por una verificación":null);
-        var apply=Btn("Aplicar",()=>Apply(p));
+            ?Lang.Tr("Locked after verification"):null);
+        var apply=Btn(Lang.Tr("Apply"),()=>Apply(p));
         apply.IsEnabled=conflict==null;
         if(active?.Id==p.Id && conflict==null){
-            apply.Content="En uso";apply.ToolTip="Volver a aplicar";
+            apply.Content=Lang.Tr("In use");apply.ToolTip=Lang.Tr("Apply again");
             apply.Foreground=Paint(Accent);apply.Background=Paint("Selected");
         }
         apply.Width=82;apply.Padding=new(8,8,8,8);
-        var preview=Btn("Probar",()=>Preview(p));
-        preview.ToolTip="Vista previa de 15 segundos";
+        var preview=Btn(Lang.Tr("Preview"),()=>Preview(p));
+        preview.ToolTip=Lang.Tr("15-second preview");
         preview.Background=Brushes.Transparent;preview.Foreground=Paint(Muted);
         preview.Padding=new(9,8,9,8);
         preview.IsEnabled=conflict==null;
-        var edit=IconButton("Editar perfil","\uE70F",()=>Edit(p));
+        var edit=IconButton(Lang.Tr("Edit profile"),"\uE70F",()=>Edit(p));
         var actions=Line(edit,preview,apply);
         apply.Margin=new(9,0,0,0);
-        var star=IconButton(p.Favorite?"Quitar de favoritos":"Añadir a favoritos",p.Favorite?"\uE735":"\uE734",
+        var star=IconButton(p.Favorite?Lang.Tr("Remove from favorites"):Lang.Tr("Add to favorites"),p.Favorite?"\uE735":"\uE734",
             ()=>{p.Favorite=!p.Favorite;Save();Draw();});
         ((TextBlock)star.Content).Foreground=Paint(p.Favorite?Accent:Muted);
         star.Margin=new(0,0,10,0);
-        var name=Text(p.Name+(p.Id==prefs.DefaultId?"   ·   Predeterminado":""),15,White,true,3);
+        var name=Text(p.Name+(p.Id==prefs.DefaultId?Lang.Tr("   ·   Default"):""),15,White,true,3);
         var desc=Text(conflict??Summary(p),12.5,conflict==null?Muted:Yellow);
         foreach(var text in new[]{name,desc}){
             text.TextWrapping=TextWrapping.NoWrap;text.TextTrimming=TextTrimming.CharacterEllipsis;text.ToolTip=text.Text;
         }
         var label=Btn("",()=>Edit(p));
-        label.Content=Stack(name,desc);label.ToolTip="Editar "+p.Name;
+        label.Content=Stack(name,desc);label.ToolTip=Lang.Tr("Edit ")+p.Name;
         label.Background=Brushes.Transparent;label.Padding=new(0,4,6,4);
         label.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-        AutomationProperties.SetName(label,"Editar "+p.Name);
+        AutomationProperties.SetName(label,Lang.Tr("Edit ")+p.Name);
         var left=new DockPanel{Margin=new(0,0,10,0)};
         left.Children.Add(star);left.Children.Add(label);
         var row=Row(left,actions);
@@ -205,7 +205,7 @@ public partial class Shell
         var values=p.Values.OrderBy(x=>x.Key).Select(pair=>target==null?$"0x{pair.Key:X2}":
             Catalog.Label(target,pair.Key)+" "+Catalog.Option(target,pair.Key,pair.Value));
         if(p.DigitalVibrance is int n)values=values.Prepend($"{ColorName} {n} %");
-        if(p.PanelBrightness is int level)values=values.Prepend($"Brillo {level} %");
+        if(p.PanelBrightness is int level)values=values.Prepend(Lang.Format($"Brightness {level}%"));
         return string.Join("    ·    ",values.Concat(p.Colors.Select(x=>x.Key==16?x.Value+" K":ColorLevel.Name(x.Key)+" "+x.Value)));
     }
 }

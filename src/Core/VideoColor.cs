@@ -24,19 +24,19 @@ internal sealed class VideoColor : IVibrance
                     var id when id.StartsWith(@"PCI\VEN_1002&")=>"AMD",
                     var id when id.StartsWith(@"PCI\VEN_10DE&")=>"NVIDIA",
                     var id when id.StartsWith(@"PCI\VEN_8086&")=>"Intel",
-                    _=>"Otra"};
-        return "Desconocida";
+                    _=>Lang.Tr("Other")};
+        return Lang.Tr("Unknown");
     }
     readonly NvidiaVibrance nv=new();
     public VibranceState Read(Display d)=>d.Gpu switch {
         "AMD"=>Amd.Access(d,4),
         "NVIDIA"=>nv.Read(d),
-        _=>new(-1,false,"Salida sin control de saturación compatible.")};
+        _=>new(-1,false,Lang.Tr("This output has no compatible saturation control."))};
     public void Set(Display d,int percent,VibranceState expected)
     {
         if(d.Gpu=="AMD")Amd.Access(d,4,percent,expected);
         else if(d.Gpu=="NVIDIA")nv.Set(d,percent,expected);
-        else throw new IOException("GPU incompatible.");
+        else throw new IOException(Lang.Tr("Incompatible GPU."));
     }
 }
 
@@ -54,12 +54,12 @@ internal static class Amd
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32),DllImport(dll)] static extern int ADL2_Display_Color_Set(nint c,int adapter,int display,int type,int value);
     static void Check(int result)
     {
-        if(result!=0)throw new IOException($"Control no disponible en AMD ADL ({result}).");
+        if(result!=0)throw new IOException(Lang.Format($"Control unavailable in AMD ADL ({result})."));
     }
     static (int,int) Route(nint c,Display d)
     {
         Check(ADL2_Adapter_NumberOfAdapters_Get(c,out int count));
-        if(count is <1 or >128)throw new IOException("Sin adaptadores AMD.");
+        if(count is <1 or >128)throw new IOException(Lang.Tr("No AMD adapters found."));
         // ADL SDK Windows AdapterInfo and ADLDisplayInfo contain inline ANSI buffers.
         const int adapterSize=1572,displaySize=552;
         byte[] data=new byte[count*adapterSize];
@@ -83,7 +83,7 @@ internal static class Amd
             }
             finally {Marshal.FreeHGlobal(info);}
         }
-        if(routes.Count!=1)throw new IOException($"AMD ADL identifica {routes.Count} rutas para esta pantalla.");
+        if(routes.Count!=1)throw new IOException(Lang.Format($"AMD ADL reports {routes.Count} paths for this display."));
         return routes[0];
     }
     static T WithOutput<T>(Display d,Func<nint,int,int,T> operation)
@@ -124,21 +124,21 @@ internal static class Amd
 
     static VibranceState AccessCore(Display d,int type,int? percent,VibranceState? expected,nint c,int a,int i)
     {
-        if(!d.IsInternal && type==16)throw new IOException("Ajuste disponible solo en el panel integrado.");
+        if(!d.IsInternal && type==16)throw new IOException(Lang.Tr("Setting only available on the built-in panel."));
         Check(ADL2_Display_Color_Get(c,a,i,type,out int raw,out int neutral,out int min,out int max,out int step));
         if(max<=min || raw<min || raw>max || (long)max-min>100000)
-            throw new IOException("Intervalo AMD inválido.");
+            throw new IOException(Lang.Tr("Invalid AMD range."));
         int range=max-min;
         int value=(int)Math.Round((raw-min)*100d/range);
         bool writable=d.Unique && step>0 && (type!=4 || step==1 && range>=100 && range%100==0);
-        var state=new VibranceState(value,writable,writable?null:"Solo lectura AMD.")
+        var state=new VibranceState(value,writable,writable?null:Lang.Tr("AMD read only."))
             {Step=step,Raw=raw,Neutral=neutral,Min=min,Max=max,Output=((uint)a<<16)|(uint)i};
         if(percent is int number)
         {
-            if(!writable || state!=expected || (type==4 && number is <0 or >100))throw new IOException("Cambió el ajuste AMD.");
+            if(!writable || state!=expected || (type==4 && number is <0 or >100))throw new IOException(Lang.Tr("The AMD setting changed."));
             Displays.Resolve(d);
             int next=type==4?min+(int)Math.Round(number*range/100d):number;
-            if(next<min || next>max || (next-min)%step!=0)throw new IOException("Valor AMD inválido.");
+            if(next<min || next>max || (next-min)%step!=0)throw new IOException(Lang.Tr("Invalid AMD value."));
             Check(ADL2_Display_Color_Set(c,a,i,type,next));
         }
         return state;
@@ -149,11 +149,11 @@ internal static class Amd
 public sealed partial class MonitorService
 {
     public VibranceState AmdColor(Display d,int type,int? raw=null,VibranceState? expected=null)=>Locked(()=>{
-        if(d.Gpu!="AMD" || type is not (1 or 2 or 8 or 16))throw new IOException("Control AMD no compatible.");
+        if(d.Gpu!="AMD" || type is not (1 or 2 or 8 or 16))throw new IOException(Lang.Tr("Unsupported AMD control."));
         var state=Amd.Access(d,type,raw,expected);
         if(raw==null)return state;
         var after=Amd.Access(d,type);
-        if(after.Raw!=raw || after.Output!=state.Output)throw new IOException("No se verificó el cambio AMD. Vuelve a leer la pantalla.");
+        if(after.Raw!=raw || after.Output!=state.Output)throw new IOException(Lang.Tr("Could not verify the AMD change. Refresh the display."));
         return after;
     },default);
 }

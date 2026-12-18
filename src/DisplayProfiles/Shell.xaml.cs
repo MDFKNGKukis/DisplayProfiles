@@ -33,7 +33,7 @@ public partial class Shell:Window
     readonly List<Button> nav=[];
     readonly DispatcherTimer topology=new(){Interval=TimeSpan.FromMilliseconds(1800)};
     CancellationTokenSource? operation;
-    readonly string[] titles=["Inicio","Mis perfiles","Reglas y atajos","Diagnóstico","Preferencias","Apoyar y actualizar"];
+    readonly string[] titles=[Lang.Tr("Home"),Lang.Tr("My profiles"),Lang.Tr("Rules & shortcuts"),Lang.Tr("Diagnostics"),Lang.Tr("Preferences"),Lang.Tr("Update")];
     readonly string[] glyphs=["\uE80F","\uE8B7","\uE945","\uE9D9","\uE713","\uEB51"];
     string? configWarning;
     public Shell(bool startHidden=false) : this(new MonitorService(),Displays.List,Program.Root,startHidden){}
@@ -44,7 +44,8 @@ public partial class Shell:Window
         history=Path.Combine(storage,"historial");
         captures=Path.Combine(storage,"diagnosticos");
         InitializeComponent();
-        VersionText.Text="Display Profiles   /   "+Updates.GitHubReleases.Current;
+        Refresh.ToolTip=Lang.Tr("Detect displays and refresh readings");
+        VersionText.Text="Display Profiles   /   "+Updates.GitHubReleases.Label(Updates.GitHubReleases.Current);
         LoadRepository();
         if(File.Exists(config))
         {
@@ -56,7 +57,7 @@ public partial class Shell:Window
                 try {prefs=Files.Load<Preferences>(config+".bak");prefs.Validate();}
                 catch {prefs=new();}
                 prefs.Auto=false;
-                configWarning="Preferencias dañadas. Se conservó el archivo y se desactivaron las reglas.";
+                configWarning=Lang.Tr("Damaged preferences. The original file was kept and rules were disabled.");
             }
         }
         ApplyTheme();
@@ -129,7 +130,7 @@ public partial class Shell:Window
                 if(!closed)Close();
                 return;
             }
-            if(writing) {e.Cancel=true;Warn("Espera a que concluya la verificación antes de salir.");return;}
+            if(writing) {e.Cancel=true;Warn(Lang.Tr("Wait for verification to finish before quitting."));return;}
             closed=true;updateRequest?.Cancel();operation?.Cancel();topology.Stop();
             automation?.Dispose();tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Icon?.Dispose();tray.Dispose();
         };
@@ -153,7 +154,7 @@ public partial class Shell:Window
             snap=null;report=null;
             topology.Stop();
             if(!suspended)topology.Start();
-            Warn("La conexión ha cambiado. Se comprobará la identidad del monitor.");
+            Warn(Lang.Tr("The connection changed. The display identity will be checked."));
         }
         return 0;
     }
@@ -166,7 +167,7 @@ public partial class Shell:Window
     void SetStatus(string message,string color=Green)
     {
         Status.Text=message;Light.Fill=Paint(color);
-        TimeLabel.Text=snap==null?"":$"Lectura  {snap.Time:HH:mm:ss}";
+        TimeLabel.Text=snap==null?"":Lang.Format($"Last read  {snap.Time:HH:mm:ss}");
     }
     void Warn(string message)
     {
@@ -230,7 +231,7 @@ public partial class Shell:Window
         {
             timeout.Cancel();snap=null;
             if(writes || (!topology.IsEnabled && !suspended))active=null;
-            Warn(e is OperationCanceledException?"Operación interrumpida o sin respuesta. Actualiza antes de continuar.":e.Message);
+            Warn(e is OperationCanceledException?Lang.Tr("Operation interrupted or timed out. Refresh before continuing."):e.Message);
         }
         finally
         {
@@ -251,16 +252,16 @@ public partial class Shell:Window
             await FinishLive();
             Navigate(1);
         }
-        await Work("Leyendo los ajustes de pantalla…",async token=>{
+        await Work(Lang.Tr("Reading display settings…"),async token=>{
             var list=await Task.Run(enumerate,token);
             token.ThrowIfCancellationRequested();
             var d=prefs.Monitor=="" ? list.FirstOrDefault() : list.FirstOrDefault(m=>m.Id==prefs.Monitor);
             selecting=true;Picker.ItemsSource=list;Picker.SelectedItem=d;selecting=false;
             target=d;snap=null;
-            if(d==null) {active=null;Warn("Pantalla desconectada. Selecciona una pantalla o vuelve a detectar.");return;}
+            if(d==null) {active=null;Warn(Lang.Tr("Display disconnected. Choose a display or detect displays again."));return;}
             if(prefs.Monitor=="") {prefs.Monitor=d.Id;Save();}
             if(PanelBlocked() && await Task.Run(()=>service.RecoverLegacyPanel(d,history,token),token))
-                Program.Log("Brillo recuperado tras tres lecturas estables del valor solicitado.",dataRoot);
+                Program.Log(Lang.Tr("Brightness recovered after three stable readings at the requested level."),dataRoot);
             var current=await Task.Run(()=>service.Capture(d,false,token),token);
             token.ThrowIfCancellationRequested();
             snap=current;
@@ -288,14 +289,14 @@ public partial class Shell:Window
                 }
             }
             CheckActiveReading();
-            if(d.IsInternal && !d.Unique)Warn("Pantalla integrada duplicada o sin identificar. Solo lectura.");
-            else if(PanelReady && !PanelBlocked()) SetStatus("Pantalla integrada  ·  Brillo de Windows "+PanelValue(current.Panel!.Percent));
+            if(d.IsInternal && !d.Unique)Warn(Lang.Tr("Duplicate or unidentified built-in display. Read only."));
+            else if(PanelReady && !PanelBlocked()) SetStatus(Lang.Tr("Built-in display  ·  Windows brightness ")+PanelValue(current.Panel!.Percent));
             else if(d.IsInternal && !CanCaptureProfile)Warn(PanelStatus());
-            else if(!Ready && VibranceReady) SetStatus("Color de GPU disponible  ·  Sin lectura DDC/CI",Yellow);
-            else if(!Ready) Warn(current.Error??"Sin respuesta DDC/CI. Comprueba el menú del monitor.");
-            else if(!d.Unique) Warn("Sin número de serie inequívoco. Solo lectura.");
+            else if(!Ready && VibranceReady) SetStatus(Lang.Tr("GPU color available  ·  No DDC/CI reading"),Yellow);
+            else if(!Ready) Warn(current.Error??Lang.Tr("No DDC/CI response. Check the monitor menu."));
+            else if(!d.Unique) Warn(Lang.Tr("No unique serial number. Read only."));
             else if(current.Error!=null) Warn(current.Error);
-            else SetStatus("DDC/CI conectado  ·  "+d.Model);
+            else SetStatus(Lang.Tr("DDC/CI connected  ·  ")+d.Model);
         });
     }
     bool Usable(Profile p)=>p.Conflict(snap)==null && !p.ForDisplay(snap!.Monitor).Values.Keys.Any(IsBlocked)
@@ -330,12 +331,12 @@ public partial class Shell:Window
         snap.Monitor.Unique && snap.Monitor.Id==target?.Id;
     async void Apply(Profile profile,bool direct=false)
     {
-        if(editing){Warn("Guarda el perfil o cancela la edición antes de aplicar.");return;}
-        if(busy || suspended || compareA!=null) {Warn("Espera a que finalice el diagnóstico o la operación actual.");return;}
-        if(snap==null || !Usable(profile)) {Warn(profile.Conflict(snap)??"Control bloqueado.");return;}
+        if(editing){Warn(Lang.Tr("Save the profile or cancel editing before applying."));return;}
+        if(busy || suspended || compareA!=null) {Warn(Lang.Tr("Wait for diagnostics or the current operation to finish."));return;}
+        if(snap==null || !Usable(profile)) {Warn(profile.Conflict(snap)??Lang.Tr("Control locked."));return;}
         var start=snap;
         report=null;
-        await Work("Aplicando y verificando "+profile.Name+"…",async token=>{
+        await Work(Lang.Tr("Applying and verifying ")+profile.Name+"…",async token=>{
             // Read the value at game launch, even if the last refresh was hours ago.
             if(profile.PanelBrightness.HasValue && !direct)
             {
@@ -367,7 +368,7 @@ public partial class Shell:Window
                     var settled=service.ConfirmPanel(start.Monitor,expected,changed.Requested,after.Panel,token);
                     if(settled!=null)after=after with {Panel=settled};
                     else result=result with {Panel=changed with {Ok=false,After=after.Panel?.Percent,
-                        Status=$"El brillo cambió tras la verificación de {changed.Requested} %. Actualiza la lectura."}};
+                        Status=Lang.Format($"Brightness changed after verifying {changed.Requested}%. Refresh the display.")}};
                 }
                 return (result,after);
             },token);
@@ -377,13 +378,13 @@ public partial class Shell:Window
             {
                 var item=report.Results[i];
                 if(!item.Ok || snap.Find(item.Code)?.Value==item.Requested)continue;
-                string reason="La lectura final ya no coincide.";
+                string reason=Lang.Tr("The final reading no longer matches.");
                 report.Results[i]=item with {Ok=false,After=snap.Find(item.Code)?.Value,Status=reason};
                 File.WriteAllText(Path.Combine(history,$"blocked-{start.Monitor.Product}-{start.Monitor.EdidHash}-{item.Code:X2}.txt"),reason);
             }
             if(report.Vibrance is {Ok:true} change && snap.Vibrance?.Percent!=change.Requested)
             {
-                string reason="La lectura final de Color de GPU ya no coincide.";
+                string reason=Lang.Tr("The final GPU color reading no longer matches.");
                 report=report with {Vibrance=change with {Ok=false,After=snap.Vibrance?.Percent,Status=reason}};
                 File.WriteAllText(MonitorService.VibranceMarker(history,start.Monitor),reason);
             }
@@ -392,22 +393,22 @@ public partial class Shell:Window
             var messages=report.Results.Select(r=>$"{Catalog.Label(start.Monitor,r.Code)} {r.After} {r.Status.ToLowerInvariant()}");
             if(report.ColorResult is string color)messages=messages.Prepend("Color · "+color);
             if(report.Vibrance is { } nv)
-                messages=messages.Prepend($"Color de GPU {VibranceValue(nv.After)} · {nv.Status}");
+                messages=messages.Prepend(Lang.Format($"GPU color {VibranceValue(nv.After)} · {nv.Status}"));
             if(report.Panel is { } windows)
-                messages=messages.Prepend($"Brillo de Windows {PanelValue(windows.After)} · {windows.Status}");
+                messages=messages.Prepend(Lang.Format($"Windows brightness {PanelValue(windows.After)} · {windows.Status}"));
             string msg=string.Join("  ·  ",messages);
-            if(!verified) Warn("Lote incompleto. "+msg);
+            if(!verified) Warn(Lang.Tr("Some changes were not applied. ")+msg);
             else
             {
                 SetStatus(msg);Program.Log(msg,dataRoot);
-                if(prefs.Notifications && !IsVisible) tray.ShowBalloonTip(1800,"Perfil aplicado",profile.Name,Forms.ToolTipIcon.Info);
+                if(prefs.Notifications && !IsVisible) tray.ShowBalloonTip(1800,Lang.Tr("Profile applied"),profile.Name,Forms.ToolTipIcon.Info);
             }
         },true);
     }
     void UpdateTray()
     {
         if(tray.Icon==null || closed) return;
-        string label=active?.Name??"Sin perfil activo";
+        string label=active?.Name??Lang.Tr("No active profile");
         string caption="Display Profiles · "+label;
         if(caption.Length>62)caption=caption[..62];
         if(tray.Text!=caption)tray.Text=caption;
@@ -417,7 +418,7 @@ public partial class Shell:Window
         }
         var menu=new Forms.ContextMenuStrip();
         menu.Items.Add(label).Enabled=false;
-        menu.Items.Add("Abrir Display Profiles",null,(_,_)=>Open());
+        menu.Items.Add(Lang.Tr("Open Display Profiles"),null,(_,_)=>Open());
         menu.Items.Add(new Forms.ToolStripSeparator());
         foreach(var p in prefs.Profiles.OrderByDescending(p=>p.Favorite))
         {
@@ -429,7 +430,7 @@ public partial class Shell:Window
                 if(item.Tag is Profile p)item.Enabled=!busy && !editing && Usable(p);
         };
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Salir",null,(_,_)=>Close());
+        menu.Items.Add(Lang.Tr("Exit"),null,(_,_)=>Close());
         var old=tray.ContextMenuStrip;tray.ContextMenuStrip=menu;trayDirty=false;old?.Dispose();
     }
 }

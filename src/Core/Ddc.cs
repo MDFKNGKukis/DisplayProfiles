@@ -56,20 +56,20 @@ internal sealed class Ddc:IBus
         monitor=d;
         var h=Displays.Resolve(d);
         if(!GetNumberOfPhysicalMonitorsFromHMONITOR(h,out uint n)) throw new IOException(Error());
-        if(n is 0 or >16) throw new IOException("Sin destino físico inequívoco.");
+        if(n is 0 or >16) throw new IOException(Lang.Tr("No unique physical display found."));
         var monitors=new Physical[n];
         if(!GetPhysicalMonitorsFromHMONITOR(h,n,monitors)) throw new IOException(Error());
         if(n!=1)
         {
             DestroyPhysicalMonitors(n,monitors);
-            throw new IOException("Varias pantallas en el mismo destino lógico.");
+            throw new IOException(Lang.Tr("Multiple displays share the same logical output."));
         }
         handle=monitors[0].Handle;
     }
     public string Capabilities()
     {
         if(!GetCapabilitiesStringLength(handle,out uint n)) throw new IOException(Error());
-        if(n is 0 or >65536) throw new IOException("Longitud de capacidades inválida.");
+        if(n is 0 or >65536) throw new IOException(Lang.Tr("Invalid capabilities length."));
         var buffer=new byte[n];
         if(!CapabilitiesRequestAndCapabilitiesReply(handle,buffer,n)) throw new IOException(Error());
         return Encoding.ASCII.GetString(buffer).TrimEnd('\0');
@@ -82,7 +82,7 @@ internal sealed class Ddc:IBus
     }
     public void Set(byte code,uint value)
     {
-        if(!monitor.Unique || !Catalog.Allowed(monitor,code)) throw new InvalidOperationException("Escritura bloqueada.");
+        if(!monitor.Unique || !Catalog.Allowed(monitor,code)) throw new InvalidOperationException(Lang.Tr("Write blocked."));
         Displays.Resolve(monitor);
         Thread.Sleep(80);
         if(!SetVCPFeature(handle,code,value)) throw new IOException(Error());

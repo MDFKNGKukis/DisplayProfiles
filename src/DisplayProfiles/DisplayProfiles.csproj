@@ -7,7 +7,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>DisplayProfiles</AssemblyName>
     <Product>Display Profiles</Product>
-    <Description>Perfiles locales de pantallas integradas y monitores externos</Description>
+    <Description>Per-game display profiles for Windows</Description>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj"/>

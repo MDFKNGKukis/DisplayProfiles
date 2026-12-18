@@ -9,6 +9,7 @@
     <Product>Display Profiles</Product>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Core/Lang.cs" Link="Lang.cs" />
     <Compile Include="../UpdateShared/Package.cs" />
     <EmbeddedResource Include="../../UpdateKey.txt" LogicalName="DisplayProfiles.UpdateKey" />
   </ItemGroup>

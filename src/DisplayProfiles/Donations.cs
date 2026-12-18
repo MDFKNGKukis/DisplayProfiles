@@ -47,24 +47,24 @@ public partial class Shell
     Border DonationCard(string? destination,Action<string> open)
     {
         var link=DonationLink.Normalize(destination);
-        var button=Btn("Donar con PayPal",()=>{
+        var button=Btn(Lang.Tr("Donate with PayPal"),()=>{
             if(link==null)return;
             try{open(link);}
             catch(Exception ex) when(ex is Win32Exception or InvalidOperationException or IOException){
-                Warn("No se pudo abrir el navegador. Puedes copiar el enlace de PayPal.");
+                Warn(Lang.Tr("Could not open the browser. You can copy the PayPal link."));
             }
         },false,"\uE8A7");
-        AutomationProperties.SetName(button,"Donar con PayPal");
+        AutomationProperties.SetName(button,Lang.Tr("Donate with PayPal"));
         button.IsEnabled=link!=null;
         button.ToolTip=link;
-        var info=Stack(Text("Apoya el desarrollo",14,White,true,4),
-            Text(link==null?"Las donaciones aún no están habilitadas en esta versión.":
-                "Revisa el destinatario y el importe en PayPal antes de confirmar tu aporte.",13,Muted));
+        var info=Stack(Text(Lang.Tr("Support development"),14,White,true,4),
+            Text(link==null?Lang.Tr("Donations are unavailable in this build."):
+                Lang.Tr("Check the recipient and amount on PayPal before confirming your contribution."),13,Muted));
         info.Margin=new(0,0,16,0);
         var content=Stack(Row(info,button));
         if(link!=null){
             var address=new TextBox{Text=link,IsReadOnly=true,Margin=new(0,10,0,0)};
-            AutomationProperties.SetName(address,"Destino de la donación");
+            AutomationProperties.SetName(address,Lang.Tr("Donation link"));
             content.Children.Add(address);
         }
         return Card(content);
@@ -72,7 +72,7 @@ public partial class Shell
 
     void Donations()
     {
-        Add(Subtitle("Donaciones voluntarias"),DonationCard(DonationLink.Read(),
+        Add(Subtitle(Lang.Tr("Voluntary donations")),DonationCard(DonationLink.Read(),
             link=>{using var browser=Process.Start(new ProcessStartInfo(link){UseShellExecute=true});}));
     }
 }

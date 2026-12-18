@@ -1,3 +1,4 @@
+using DisplayProfiles;
 using System.Diagnostics;
 using DisplayProfiles.Updates;
 
@@ -22,7 +23,7 @@ internal static class Installer
             foreach(var name in Package.Files){
                 var destination=Path.Combine(Root,name);
                 if((File.GetAttributes(destination)&FileAttributes.ReparsePoint)!=0)
-                    throw new IOException("La instalación contiene enlaces de archivos.");
+                    throw new IOException(Lang.Tr("The installation contains file links."));
                 File.WriteAllBytes(Path.Combine(backup,name+".new"),package.Files[name]);
             }
             foreach(var name in Package.Files){
@@ -30,7 +31,7 @@ internal static class Installer
                 installed.Push(name);
             }
             if(Package.Installed(Root)!=package.Version || !VerifyStart(package.Version))
-                throw new IOException("Falló la prueba de inicio.");
+                throw new IOException(Lang.Tr("Startup check failed."));
         }
         catch{
             bool restored=true;
@@ -38,8 +39,8 @@ internal static class Installer
                 try{File.Replace(Path.Combine(backup,name),Path.Combine(Root,name),null);}
                 catch{restored=false;}
             }
-            if(!restored)throw new IOException("No se pudo recuperar toda la instalación. Revisa "+backup);
-            throw new IOException("No se pudo instalar la actualización. Se conservó la versión anterior.");
+            if(!restored)throw new IOException(Lang.Tr("Could not recover the entire installation. Check ")+backup);
+            throw new IOException(Lang.Tr("The update could not be installed. Your previous version was kept."));
         }
     }
 
@@ -54,17 +55,17 @@ internal static class Installer
             if(!test){
                 try{
                     using var parent=Process.GetProcessById(pid);
-                    if(!parent.WaitForExit(45000))throw new IOException("Cierra Display Profiles e inténtalo de nuevo.");
+                    if(!parent.WaitForExit(45000))throw new IOException(Lang.Tr("Close Display Profiles and try again."));
                 }
                 catch(ArgumentException){} // The parent already exited.
             }
             using(var gate=new Mutex(false,test?@"Local\DisplayProfiles.TestInstaller.v1":@"Local\DisplayProfiles.UI.v1")){
-                try{if(!gate.WaitOne(3000))throw new IOException("Hay otra instancia de Display Profiles abierta.");}
+                try{if(!gate.WaitOne(3000))throw new IOException(Lang.Tr("Another instance of Display Profiles is running."));}
                 catch(AbandonedMutexException){}
                 try{
                     var info=new FileInfo(staged);
                     if(!info.Exists || info.Length>Package.MaxBytes || (info.Attributes&FileAttributes.ReparsePoint)!=0)
-                        throw new InvalidDataException("Paquete no válido.");
+                        throw new InvalidDataException(Lang.Tr("Invalid package."));
                     var bundle=Package.Verify(File.ReadAllBytes(staged),Package.Installed(Root),next,Package.Runtime(Root),Package.PublicKey());
                     Replace(bundle);
                     try{File.Delete(staged);}catch(IOException){}
@@ -75,7 +76,7 @@ internal static class Installer
             return 0;
         }
         catch(Exception ex){
-            if(!test)MessageBox.Show(ex.Message,"Actualización de Display Profiles",MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            if(!test)MessageBox.Show(ex.Message,Lang.Tr("Display Profiles update"),MessageBoxButtons.OK,MessageBoxIcon.Warning);
             return 1;
         }
     }

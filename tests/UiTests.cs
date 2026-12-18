@@ -110,6 +110,7 @@ internal static partial class UiTests
         var prefs=Get<Preferences>("prefs");
         Check(!prefs.Auto && prefs.Rules.Count==0,"primer inicio con reglas desactivadas");
         var original=prefs.Profiles.Single(p=>p.Name.StartsWith("Original"));
+        original.Values.Remove(18); // The game changes contrast, but Desktop has no saved contrast.
         original.DigitalVibrance=null; // El escritorio es un perfil anterior a la opción NVIDIA.
         var game=new Profile{Name="Prueba de proceso",MonitorId=desktop.Id,Values={{16,20},{18,11}}};
         int writes=bus.Written,gpuWrites=bus.GpuWrites;
@@ -196,7 +197,7 @@ internal static partial class UiTests
                 await Transition(desktop);
                 await WaitFor(()=>Applied(original,50),"No se restauraron el predeterminado y el 50 % previo al salir del proceso.");
                 Check(bus.Written==writes+4 && bus.Values[16]==80 && bus.Values[18]==65 &&
-                    bus.GpuWrites==gpuWrites+2 && original.DigitalVibrance==null,
+                    bus.GpuWrites==gpuWrites+2 && original.DigitalVibrance==null && !original.Values.ContainsKey(18),
                     "retorno 20/11 → 80/65 y 78 % → 50 % sin modificar el perfil de escritorio");
                 Configure(false,[]);
                 Console.WriteLine("OK · Proceso hijo real, monitor y GPU simulados, restauración 80/65 → 20/11 → 80/65 y Digital Vibrance 50 % → 78 % → 50 %.");
@@ -405,8 +406,8 @@ internal static partial class UiTests
         var prefs=Get<Preferences>("prefs");
         Profile Plan(string name,int level,int saturation,bool fav=false)=>new(){MonitorId=display.Id,Name=name,
             PanelBrightness=level,DigitalVibrance=saturation,Favorite=fav,Colors=new(){{16,6500},{2,100}}};
-        var work=Plan("Escritorio",60,50,true);
-        prefs.Profiles=[work,Plan("Juegos",80,70,true),Plan("Lectura nocturna",30,45),Plan("Cine",60,55)];
+        var work=Plan(Lang.Tr("Desktop"),60,50,true);
+        prefs.Profiles=[work,Plan("Counter-Strike 2",80,70,true),Plan("VALORANT",80,65),Plan("Forza Horizon 5",60,55)];
         prefs.DefaultId=work.Id;
         var screen=display with {Gpu="AMD"};
         var demo=Get<Snapshot>("snap") with {Monitor=screen,Colors=new(){
@@ -418,6 +419,29 @@ internal static partial class UiTests
         typeof(Shell).GetField("active",flags)!.SetValue(win,work);
         Check(!Controls<Border>(win).Any(c=>AutomationProperties.GetName(c)=="Ayuda RGB de pantallas externas"),"sin aviso en notebook sin monitor");
         Check(Get<string[]>("titles").Length==6 && !Get<string[]>("titles").Contains("Monitor"),"navegación");
+        Check(Get<string[]>("titles")[5]==(Lang.Spanish?"Actualizar":"Update"),"Update tab");
+        if(!Lang.Spanish)
+        {
+            prefs.Rules=[
+                new AppRule{Exe="cs2.exe",ProfileId=prefs.Profiles[1].Id,RestoreDefault=true,Priority=10},
+                new AppRule{Exe="VALORANT-Win64-Shipping.exe",ProfileId=prefs.Profiles[2].Id,RestoreDefault=true,Priority=5}];
+            prefs.Auto=true;
+            Call("SelectTheme",3,0);
+            Call("SetStatus","Active profile  ·  Desktop","Good");
+            foreach(var (page,name) in new[]{(0,"home"),(1,"profiles"),(2,"rules"),(3,"diagnostics"),(4,"preferences"),(5,"update")})
+            {
+                Call("Navigate",page);
+                await Render(Path.Combine(data,name+".png"));
+                var labels=Controls<TextBlock>(win).Select(c=>c.Text).ToArray();
+                Check(labels.Contains("Update") && !labels.Contains("Actualizar"),"English navigation");
+                if(page==2)Check(labels.Any(t=>t.Contains("Return to Desktop")),"Default desktop on exit");
+                if(page==5)Check(Controls<Button>(win).Any(c=>AutomationProperties.GetName(c)=="Donate with PayPal"),"PayPal link");
+            }
+            Call("Edit",prefs.Profiles[1],null);
+            await Render(Path.Combine(data,"editor.png"));
+            Call("Navigate",0);
+            return;
+        }
         for(int i=0;i<4;i++){
             Call("SelectTheme",i,0);
             Call("SetStatus","Perfil activo  ·  Escritorio","Good");
@@ -443,7 +467,7 @@ internal static partial class UiTests
         Call("SelectTheme",3,0);Call("Navigate",1);
         await Render(Path.Combine(data,"perfiles.png"));
         var filter=Controls<TextBox>(win).Single(c=>AutomationProperties.GetName(c)=="Buscar perfiles");
-        filter.Text="nocturna";
+        filter.Text="Valorant";
         win.UpdateLayout();
         Check(Controls<Button>(win).Count(c=>c.Content as string=="Probar")==1,"filtrar perfiles por nombre");
         Call("Edit",work,null);
@@ -485,7 +509,7 @@ internal static partial class UiTests
             dialog.Close();
         };
         timer.Start();
-        Call("KeepPreview","Lectura nocturna",System.Threading.CancellationToken.None);
+        Call("KeepPreview","VALORANT",System.Threading.CancellationToken.None);
         Check(bus.GpuWrites==0 && panel.Writes.Count==0,"presentación sin escrituras");
         win.Close();
         await ExternalScreens(data);

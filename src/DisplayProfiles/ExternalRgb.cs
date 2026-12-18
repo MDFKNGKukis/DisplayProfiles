@@ -15,33 +15,33 @@ public partial class Shell
         bool selected=target is {IsInternal:false};
         if(!selected && (editor || !Picker.Items.OfType<Display>().Any(d=>!d.IsInternal)))return;
 
-        const string instructions="En el menú físico del monitor, desactiva el modo de juego y elige Usuario en Temperatura de color para ver y editar los canales RGB.";
+        string instructions=Lang.Tr("In your monitor menu, disable Game Mode and set Color Temperature to User to view and edit the RGB channels.");
         var s=selected && snap?.Monitor.Id==target?.Id?snap:null;
         bool known=s!=null && Catalog.Legion(s.Monitor);
         bool locked=known && Catalog.RgbLocked(s!);
         int channels=s is {Monitor.Unique:true} && !locked
             ?s.Values.Count(f=>Catalog.Rgb(f.Code) && f.Value is uint n && Catalog.Accepts(s,f.Code,n) && !IsBlocked(f.Code)):0;
         string status=selected?channels switch{
-            3=>"3 canales disponibles",
-            >0=>$"{channels} de 3 canales disponibles",
-            _ when locked=>"RGB bloqueado",
-            _=>"RGB sin confirmar"
+            3=>Lang.Tr("All 3 channels available"),
+            >0=>Lang.Format($"{channels} of 3 channels available"),
+            _ when locked=>Lang.Tr("RGB locked"),
+            _=>Lang.Tr("RGB unconfirmed")
         }:"";
         string detail;
-        if(!selected)detail="Selecciona el monitor externo en la lista superior para comprobar sus controles.";
-        else if(s==null)detail="Actualiza la lectura para comprobar los controles del monitor.";
-        else if(!s.Monitor.Unique)detail="Windows no identifica esta pantalla de forma inequívoca. Solo se permite la lectura.";
+        if(!selected)detail=Lang.Tr("Select the external monitor above to check its controls.");
+        else if(s==null)detail=Lang.Tr("Refresh the display to check the monitor controls.");
+        else if(!s.Monitor.Unique)detail=Lang.Tr("Windows cannot uniquely identify this display. Read only.");
         else if(locked){
             string game=s.Find(0xF9)?.Value switch{
-                null=>"No se pudo leer el modo de juego.",0=>"El modo de juego está desactivado.",_=>"El modo de juego sigue activo."};
+                null=>Lang.Tr("Could not read Game Mode."),0=>Lang.Tr("Game Mode is off."),_=>Lang.Tr("Game Mode is still on.")};
             string temp=s.Find(0x14)?.Value switch{
-                null=>"No se pudo leer la temperatura de color.",11=>"El modo Usuario ya está seleccionado.",_=>"Falta seleccionar Usuario."};
+                null=>Lang.Tr("Could not read Color Temperature."),11=>Lang.Tr("User is already selected."),_=>Lang.Tr("Select User.")};
             detail=game+" "+temp;
         }
-        else if(channels<3)detail="Activa DDC/CI si está disponible. El monitor debe permitir el acceso a cada canal.";
+        else if(channels<3)detail=Lang.Tr("Enable DDC/CI if available. Your monitor must allow access to each channel.");
         else detail="";
-        if(selected && editor && channels<3)detail+="  Guarda o cancela la edición antes de actualizar.";
-        var heading=Row(Text(selected?"RGB del monitor externo":"RGB en pantallas externas",14,White,true),
+        if(selected && editor && channels<3)detail+=Lang.Tr("  Save or cancel your edits before refreshing.");
+        var heading=Row(Text(selected?Lang.Tr("External monitor RGB"):Lang.Tr("RGB on external displays"),14,White,true),
             Text(status,12.5,channels==3?Green:Yellow,true));
         heading.Margin=new(0,0,0,5);
         var info=Stack(heading,Text(instructions,13,White));
@@ -51,13 +51,13 @@ public partial class Shell
             info.Children.Add(note);
         }
         if(selected && !editor && channels<3){
-            var refresh=Btn("Actualizar lectura",async ()=>await Detect(),false,"\uE72C");
+            var refresh=Btn(Lang.Tr("Refresh readings"),async ()=>await Detect(),false,"\uE72C");
             refresh.HorizontalAlignment=HorizontalAlignment.Left;
             refresh.Margin=new(0,10,0,0);
             info.Children.Add(refresh);
         }
         var card=Card(info,15);
-        AutomationProperties.SetName(card,"Ayuda RGB de pantallas externas");
+        AutomationProperties.SetName(card,Lang.Tr("External display RGB help"));
         Add(card);
     }
 }

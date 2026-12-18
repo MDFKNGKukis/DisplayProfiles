@@ -17,14 +17,14 @@ public sealed partial class MonitorService
         if(!d.IsInternal || panel==null)return null;
         try {return panel.Read(d);}
         catch(Exception ex) when(ex is not OperationCanceledException)
-        {return new(-1,[],false,"No se pudo consultar el brillo de Windows. "+ex.Message);}
+        {return new(-1,[],false,Lang.Tr("Could not read Windows brightness. ")+ex.Message);}
     }
     public PanelState? ReadPanel(Display d,CancellationToken token=default)=>Locked(()=>ReadPanelCore(d),token);
 
     VibranceState? ReadGpu(Display d)
     {
         try {return gpu?.Read(d);}
-        catch(DllNotFoundException){return new(-1,false,"No se encontró el controlador de vídeo.");}
+        catch(DllNotFoundException){return new(-1,false,Lang.Tr("Video driver not found."));}
         catch(Exception ex) when(ex is not OperationCanceledException){return new(-1,false,ex.Message);}
     }
     public VibranceState? ReadVibrance(Display d,CancellationToken token=default) => Locked(()=>ReadGpu(d),token);
@@ -32,7 +32,7 @@ public sealed partial class MonitorService
     static T Locked<T>(Func<T> job,CancellationToken token)
     {
         using var mutex=new Mutex(false,@"Local\DisplayProfiles.Native.v1");
-        try { if(!mutex.WaitOne(1000)) throw new IOException("Pantalla ocupada. Espera y vuelve a intentar."); }
+        try { if(!mutex.WaitOne(1000)) throw new IOException(Lang.Tr("Display busy. Wait and try again.")); }
         catch(AbandonedMutexException) {}
         try {token.ThrowIfCancellationRequested(); return job();} finally {mutex.ReleaseMutex();}
     }
@@ -70,7 +70,7 @@ public sealed partial class MonitorService
         if(table.Count==0)
         {
             if(!windowsBrightness)table[0x10]=[];
-            error+=windowsBrightness?" Sin controles DDC/CI anunciados.":" Sin lista VCP, solo lectura de brillo.";
+            error+=windowsBrightness?Lang.Tr(" No DDC/CI controls reported."):Lang.Tr(" No VCP list. Reading brightness only.");
         }
         if(Catalog.Legion(d) && caps.Length>0)
         {

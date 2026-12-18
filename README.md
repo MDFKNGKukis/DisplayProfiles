@@ -1,52 +1,57 @@
 # Display Profiles
 
-**Perfiles de imagen para notebooks y monitores externos en Windows.**
+**A display profile for each game. Your desktop settings back when you quit.**
 
-Guarda una configuración para trabajar, otra para jugar y otra para leer de noche. Cambia de perfil desde la bandeja, con un atajo o al abrir una aplicación.
+Give Counter-Strike 2 a brighter image, use a different saturation level for VALORANT, and return to your everyday Desktop or Multimedia profile after the last game closes. Display Profiles switches settings on the selected display while it runs in the Windows system tray.
 
-![Inicio de Display Profiles con el tema OLED y datos simulados](docs/vistas/inicio.png)
+[Download for Windows x64](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest) · [Release notes](CHANGELOG.md) · [Report an issue](https://github.com/MDFKNGKukis/DisplayProfiles/issues/new/choose)
 
-## Primeros pasos
+![Display Profiles showing a default Desktop profile alongside profiles for Counter-Strike 2, VALORANT and Forza Horizon 5](docs/screenshots/home.png)
 
-1. Descarga el archivo **Portable.zip** de la [última versión publicada](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest) para Windows x64. Mientras el proyecto esté en revisión, solo las personas autorizadas tendrán acceso al repositorio y sus borradores.
-2. Extrae toda la carpeta en una ubicación de tu usuario. Abre **DisplayProfiles.exe**. El entorno .NET está incluido.
-3. Selecciona tu pantalla en la esquina superior derecha. Crea un perfil con **Nuevo perfil** y elige los ajustes que quieres recordar.
-4. Mueve los controles con la vista previa en vivo activada. **Guardar** conserva el perfil y recupera la imagen anterior. **Guardar y aplicar** lo deja activo.
+## Your first game rule
 
-Puedes probar un perfil guardado durante 15 segundos. Al pulsar **Revertir** o dejar pasar el tiempo, la aplicación intenta recuperar la imagen anterior. Consulta la [guía de uso y recuperación](docs/LEEME-portable.txt).
+1. **Extract the full portable ZIP** from the [latest release](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest). Keep the folder together and open `DisplayProfiles.exe`. The .NET runtime is included.
+2. **Save your desktop settings.** Select a display, click **New profile**, name it **Desktop** or **Multimedia**, and check the settings you want restored. Click **Save**.
+3. **Create a game profile** on the same display. Use the live sliders to tune brightness or color. Click **Save** to return to your current settings.
+4. In **Rules & shortcuts**, choose your desktop profile under **Default profile**. Select **Add rule**, browse to the game's executable and choose its profile.
+5. Set the trigger to **While running** and choose **Default profile** for when all rules stop matching. Save the rule and turn on **Enable rules**. Keep Display Profiles running.
 
-## Compatibilidad
+![Rules for cs2.exe and VALORANT with Desktop selected as the default profile](docs/screenshots/rules.png)
 
-| Pantalla o salida | Ajustes disponibles según el controlador |
+| What you do | What happens |
 | --- | --- |
-| Notebook | Brillo de Windows, gamma, contraste, calidez y canales RGB por software en SDR compatible. |
-| Monitor externo | Brillo, contraste, ganancias RGB y otros controles que el monitor exponga por DDC/CI. |
-| NVIDIA | Digital Vibrance en las salidas compatibles. |
-| AMD | Saturación, tono, contraste y otros controles del controlador. La temperatura AMD se conserva en paneles internos compatibles. |
+| Launch a game with a matching rule | Its display profile takes effect after detection. |
+| Alt+Tab out of the game | **While running** keeps its settings. Choose **Foreground only** if you want switching when focus changes. |
+| Run two matching games | The highest priority wins. The foreground game breaks a tie. |
+| Quit the last matching game | The last active rule restores your chosen default or the previous settings, depending on its exit option. |
 
-En equipos híbridos importa la GPU que controla la salida seleccionada. En el Lenovo Legion Y25-25, activa DDC/CI, desactiva el modo de juego y selecciona **Usuario** en Temperatura de color antes de modificar las ganancias RGB. Después actualiza la lectura. En otros modelos las opciones dependen del fabricante.
+Use the game's own executable. A launcher can stay open after you stop playing and keep a rule active. **Preferences → Start with Windows** makes automatic switching available after sign-in.
 
-## Personalización y acceso rápido
+## Fine-tune your setup
 
-- **Mis perfiles** permite editar, marcar favoritos, duplicar e importar o exportar perfiles.
-- **Reglas y atajos** permite asociar perfiles a aplicaciones y restaurar los ajustes anteriores al salir.
-- **Preferencias** incluye cuatro temas, colores de fondo y acento personalizables, y sensibilidad de desplazamiento.
-- **Apoyar y actualizar** reúne la búsqueda manual de versiones, el enlace al proyecto y los aportes voluntarios.
+![Editing a Counter-Strike 2 profile with live brightness and AMD saturation controls](docs/screenshots/editor.png)
 
-![Preferencias de color de Display Profiles](docs/vistas/colores.png)
+- **Preview changes.** Try a saved profile for 15 seconds and keep or revert it. Optional smooth transitions apply to supported laptop brightness and SDR color controls.
+- **Choose your controls.** Use Windows brightness on supported laptops, NVIDIA Digital Vibrance or AMD saturation on compatible outputs, and DDC/CI settings on supported monitors.
+- **Switch manually.** Use global shortcuts to apply a specific profile, cycle through profiles or return to your default.
+- **Customize the interface.** Choose Graphite, Porcelain, Copper or OLED and adjust the background and accent colors. The app uses Spanish on Spanish-language Windows installations and English otherwise.
 
-## Actualizaciones y privacidad
+Screenshots show the OLED theme with simulated hardware and example rules. Controls depend on the display, active video output, driver and color mode. On a hybrid laptop, the GPU connected to the panel can differ from the GPU rendering the game. For external RGB controls, check DDC/CI, turn off the monitor's Game Mode and select User color temperature where available.
 
-La versión 2.0.0 incorpora un actualizador para las siguientes versiones compatibles. En **Apoyar y actualizar**, pulsa **Buscar actualizaciones**. Cuando haya una versión estable pública con un paquete firmado compatible, podrás elegir **Actualizar y reiniciar**. El paquete pequeño reutiliza el entorno .NET. Para instalar por primera vez o cambiar de entorno, utiliza el portable completo.
+## Updates and local data
 
-La app guarda perfiles y registros en `%LOCALAPPDATA%\DisplayProfiles`. Al consultar versiones se conecta a GitHub sin enviar tus perfiles. Los botones de GitHub y PayPal abren el navegador. Lee los [detalles de las actualizaciones](docs/Actualizaciones.md) y la [guía de aportes](docs/Donaciones.md).
+Use **Update → Check for updates** to check public stable releases on demand. Compatible updates reuse your installed runtime. During private review, download the full portable ZIP from GitHub while signed in. If you used a higher-numbered test build, exit it from the tray and launch the official portable from a new folder.
 
-## Informar de un problema
+Profiles, rules and history stay in `%LOCALAPPDATA%\DisplayProfiles`. Close the app before backing up this folder. Review diagnostic exports for identifying information before sharing.
 
-Abre un [reporte](https://github.com/MDFKNGKukis/DisplayProfiles/issues/new/choose) con tu versión de Windows, versión de la app, GPU, tipo de conexión y pasos para reproducirlo. Oculta nombres de usuario, números de serie y rutas personales. Para un problema de seguridad, consulta [SECURITY.md](SECURITY.md).
+[Update guide](docs/Updates.md) · [Security](SECURITY.md) · [Third-party notices](docs/Third-party.md) · [Optional PayPal support](docs/Support.md)
 
-## Desarrollo
+## Build from source
 
-El proyecto usa C#, .NET 10 y WPF en Windows x64. El script `scripts/Build.ps1` prepara el SDK, compila, ejecuta pruebas con dispositivos simulados y genera el portable local. Consulta [cómo preparar una versión](docs/Actualizaciones.md).
+On Windows x64, run the following from the repository root in Windows PowerShell.
 
-Los componentes de terceros se describen en [Licencias y procedencia](docs/Licencias.md). La licencia del código propio queda pendiente de elección por su autor.
+```powershell
+.\scripts\Build.ps1
+```
+
+The build script prepares a local .NET SDK, runs automated checks and writes the portable app to `dist/portable`. A signing key is only needed to produce signed update packages. See the [release guide](docs/Updates.md) for versioning and additional tests.

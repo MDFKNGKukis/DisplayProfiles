@@ -5,8 +5,8 @@ public record ColorLevel(int Value,int Min,int Max,int Step,int Default)
 {
     public bool Accepts(int n)=>Step>0 && n>=Min && n<=Max && (n-Min)%Step==0;
     public static string Name(int k)=>k switch {
-        1=>"Brillo de color AMD",2=>"Contraste AMD",8=>"Tono AMD",16=>"Temperatura AMD (K)",
-        101=>"Gamma (×100)",102=>"Contraste SDR",103=>"Rojo",104=>"Verde",105=>"Azul",106=>"Calidez",_=>"Color"};
+        1=>Lang.Tr("AMD color brightness"),2=>Lang.Tr("AMD contrast"),8=>Lang.Tr("AMD hue"),16=>Lang.Tr("AMD temperature (K)"),
+        101=>"Gamma (×100)",102=>Lang.Tr("SDR contrast"),103=>Lang.Tr("Red"),104=>Lang.Tr("Green"),105=>Lang.Tr("Blue"),106=>Lang.Tr("Warmth"),_=>"Color"};
     public static bool Valid(int k,int n)=>k switch {
         1 or 2 or 8 or 16=>n is >=-10000 and <=30000,
         101 or 102=>n is >=80 and <=120,103 or 104 or 105=>n is >=70 and <=100,
@@ -48,7 +48,7 @@ internal static class PanelColor
     static ushort[] Read(nint dc)
     {
         ushort[] data=new ushort[768];
-        if(dc==0 || !GetDeviceGammaRamp(dc,data))throw new IOException("El controlador no permite leer la curva SDR.");
+        if(dc==0 || !GetDeviceGammaRamp(dc,data))throw new IOException(Lang.Tr("The driver cannot read the SDR curve."));
         return data;
     }
     static bool Same(ushort[] a,ushort[] b){
@@ -80,7 +80,7 @@ internal static class PanelColor
                 && CloserToSaved(data,Curve(saved),neutral))return saved;
         }
         if(Same(data,neutral))return normal;
-        throw new IOException("Hay una calibración externa activa. Se conserva su curva de color.");
+        throw new IOException(Lang.Tr("An external calibration is active. Its color curve will be preserved."));
     }
     internal static (Dictionary<int,ColorLevel>,string) Capture(Display d,int? only=null,Dictionary<int,VibranceState>? amd=null)
     {
@@ -96,13 +96,13 @@ internal static class PanelColor
                 if(!x.Raw.HasValue){notes.Add(ColorLevel.Name(k)+" · "+x.Error);continue;}
                 var level=new ColorLevel(x.Raw!.Value,x.Min!.Value,x.Max!.Value,x.Step,x.Neutral!.Value);
                 if(x.CanWrite && level.Accepts(level.Value) && level.Accepts(level.Default))levels[k]=level;
-                else notes.Add(ColorLevel.Name(k)+" · solo lectura");
+                else notes.Add(ColorLevel.Name(k)+Lang.Tr(" · read only"));
             }catch(Exception ex){notes.Add(ColorLevel.Name(k)+" · "+ex.Message);}
         }
         if(d.IsInternal && (only==null || only>=100))
         {
-            if(d.Gpu is not ("AMD" or "NVIDIA"))notes.Add($"La salida usa {d.Gpu}. Digital Vibrance requiere una salida NVIDIA.");
-            if(!d.Sdr)notes.Add("Curvas desactivadas por color avanzado o modo SDR sin confirmar.");
+            if(d.Gpu is not ("AMD" or "NVIDIA"))notes.Add(Lang.Format($"This output uses {d.Gpu}. Digital Vibrance requires an NVIDIA output."));
+            if(!d.Sdr)notes.Add(Lang.Tr("Curves disabled because advanced color is active or SDR mode could not be confirmed."));
             else try{
                 var dc=CreateDC("DISPLAY",d.Device,0,0);
                 try{
@@ -118,21 +118,21 @@ internal static class PanelColor
         var d=s.Monitor;
         foreach(var (k,v) in wanted.Where(x=>x.Key<100)){
             token.ThrowIfCancellationRequested();
-            if(d.Gpu!="AMD")throw new IOException("Se requiere AMD.");
+            if(d.Gpu!="AMD")throw new IOException(Lang.Tr("AMD is required."));
             var current=Amd.Access(d,k);
-            if(current.Raw!=s.Colors[k].Value)throw new IOException("Cambió "+ColorLevel.Name(k));
+            if(current.Raw!=s.Colors[k].Value)throw new IOException(Lang.Tr("Changed setting · ")+ColorLevel.Name(k));
             if(current.Raw!=v)Amd.Access(d,k,v,current);
-            if(Amd.Access(d,k).Raw!=v)throw new IOException("No se verificó "+ColorLevel.Name(k));
+            if(Amd.Access(d,k).Raw!=v)throw new IOException(Lang.Tr("Could not verify ")+ColorLevel.Name(k));
         }
         if(!wanted.Keys.Any(k=>k>=100))return;
         token.ThrowIfCancellationRequested();
         Displays.Resolve(d);
-        if(!d.IsInternal || !d.Sdr || !d.Unique)throw new IOException("Salida SDR no disponible.");
+        if(!d.IsInternal || !d.Sdr || !d.Unique)throw new IOException(Lang.Tr("SDR output unavailable."));
         var dc=CreateDC("DISPLAY",d.Device,0,0);
         try{
             var original=Read(dc);
             var next=Identify(d,original);
-            if(next.Any(x=>s.Colors[x.Key].Value!=x.Value))throw new IOException("La curva SDR cambió. Actualiza.");
+            if(next.Any(x=>s.Colors[x.Key].Value!=x.Value))throw new IOException(Lang.Tr("The SDR curve changed. Refresh the display."));
             if(wanted.Where(x=>x.Key>=100).All(x=>next[x.Key]==x.Value))return;
             foreach(var (k,v) in wanted.Where(x=>x.Key>=100))next[k]=v;
             var ramp=Curve(next);
@@ -149,13 +149,13 @@ internal static class PanelColor
                     }
                     token.ThrowIfCancellationRequested();
                 }
-                if(!SetDeviceGammaRamp(dc,ramp))throw new IOException("El controlador rechazó la curva SDR.");
+                if(!SetDeviceGammaRamp(dc,ramp))throw new IOException(Lang.Tr("The driver rejected the SDR curve."));
                 var actual=Read(dc);
                 if(!Same(actual,ramp) || actual.AsSpan().SequenceEqual(original))
-                    throw new IOException("El controlador no confirmó la curva SDR.");
+                    throw new IOException(Lang.Tr("The driver did not confirm the SDR curve."));
                 Files.Save(PathFor(d),next);
             }catch{
-                if(!SetDeviceGammaRamp(dc,original)||!Same(Read(dc),original))throw new IOException("No se pudo verificar la restauración SDR.");
+                if(!SetDeviceGammaRamp(dc,original)||!Same(Read(dc),original))throw new IOException(Lang.Tr("Could not verify SDR restoration."));
                 throw;
             }
         }finally{if(dc!=0)DeleteDC(dc);}

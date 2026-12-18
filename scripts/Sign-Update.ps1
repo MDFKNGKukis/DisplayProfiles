@@ -17,13 +17,13 @@ foreach($name in 'Core.dll','DisplayProfiles.deps.json','DisplayProfiles.dll','D
     $manifest.Sha256[$name]=(Get-FileHash -LiteralPath (Join-Path $root $name) -Algorithm SHA256).Hash
 }
 $json=[Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 4 -Compress))
-if(!(Test-Path -LiteralPath $private)){throw 'Falta la clave local de este proyecto. Usa el usuario de Windows original.'}
+if(!(Test-Path -LiteralPath $private)){throw 'Missing local signing key. Use the original Windows account.'}
 $secret=[Security.Cryptography.ProtectedData]::Unprotect([IO.File]::ReadAllBytes($private),$null,[Security.Cryptography.DataProtectionScope]::CurrentUser)
 try{
     $key=[Security.Cryptography.CngKey]::Import($secret,[Security.Cryptography.CngKeyBlobFormat]::EccPrivateBlob)
     $signer=[Security.Cryptography.ECDsaCng]::new($key)
     $pub=[Convert]::ToBase64String($key.Export([Security.Cryptography.CngKeyBlobFormat]::EccPublicBlob))
-    if($pub -cne $expected){throw 'Las claves no coinciden.'}
+    if($pub -cne $expected){throw 'Signing keys do not match.'}
     $sig=$signer.SignData($json,[Security.Cryptography.HashAlgorithmName]::SHA256)
 }finally{
     [Array]::Clear($secret,0,$secret.Length)
@@ -40,4 +40,4 @@ try{
         try{$stream.Write($entry.Value,0,$entry.Value.Length)}finally{$stream.Dispose()}
     }
 }finally{$zip.Dispose()}
-Write-Output "Actualizacion firmada $($manifest.Version)"
+Write-Output "Signed update $($manifest.Version)"

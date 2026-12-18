@@ -1,7 +1,7 @@
-# Seguridad
+# Reporting a security issue
 
-Para informar de un problema de seguridad, utiliza **Security → Report a vulnerability** si esa opción está habilitada. Mientras el repositorio sea privado, contacta al propietario por el canal privado por el que recibiste acceso. Evita incluir pruebas de explotación o datos personales en un issue público.
+Use **Security → Report a vulnerability** if private reporting is enabled. During private review, you can also contact the owner through the channel used to grant access.
 
-Incluye la versión, el componente afectado, el resultado esperado y una descripción del impacto. No envíes claves, credenciales, identificadores de cuenta ni archivos de diagnóstico sin revisar.
+Include the version, affected component, expected behavior and impact. Keep sensitive details out of public issues. Remove credentials, keys, account identifiers and personal paths from any files you share.
 
-Descarga las versiones desde el repositorio de MDFKNGKukis. El actualizador comprueba la firma del paquete y las huellas de los archivos. Si falla esa comprobación, conserva la instalación actual y avisa al responsable del proyecto.
+Use [official releases](https://github.com/MDFKNGKukis/DisplayProfiles/releases) for downloads. The in-app updater verifies the signed manifest and file hashes before replacing application files. If verification fails, keep the existing installation and report the issue privately.

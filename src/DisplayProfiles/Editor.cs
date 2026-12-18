@@ -12,19 +12,19 @@ namespace DisplayProfiles;
 
 public partial class Shell
 {
-    static readonly string[] Suggestions=["Escritorio","Valorant","Counter-Strike 2","League of Legends","Juegos de un solo jugador","Películas y series","Lectura nocturna"];
+    static readonly string[] Suggestions=[Lang.Tr("Desktop"),"Valorant","Counter-Strike 2","League of Legends",Lang.Tr("Single-player games"),Lang.Tr("Multimedia"),Lang.Tr("Competitive FPS")];
     void Profiles()
     {
         var capture=NewProfile();
         var filter=Field("",205,64);
-        filter.ToolTip="Buscar por nombre";
-        System.Windows.Automation.AutomationProperties.SetName(filter,"Buscar perfiles");
+        filter.ToolTip=Lang.Tr("Search by name");
+        System.Windows.Automation.AutomationProperties.SetName(filter,Lang.Tr("Search profiles"));
         filter.Margin=new(0,0,12,0);
-        var toolbar=Actions(capture,Btn("Importar JSON",()=>Import(false)),Btn("Recuperar copia",()=>Import(true)));
+        var toolbar=Actions(capture,Btn(Lang.Tr("Import JSON"),()=>Import(false)),Btn(Lang.Tr("Restore backup"),()=>Import(true)));
         Add(toolbar);
         if(!capture.IsEnabled && target?.IsInternal==true)Add(Hint(PanelStatus()));
         var list=Stack();
-        var label=Text("Buscar",13,Muted,true);label.VerticalAlignment=VerticalAlignment.Center;
+        var label=Text(Lang.Tr("Search"),13,Muted,true);label.VerticalAlignment=VerticalAlignment.Center;
         label.Margin=new(0,0,8,0);
         var search=Line(label,filter);
         search.Margin=new(0,13,0,12);
@@ -33,34 +33,34 @@ public partial class Shell
             list.Children.Clear();
             var result=prefs.Profiles.Where(p=>p.Name.Contains(filter.Text.Trim(),StringComparison.CurrentCultureIgnoreCase))
                 .OrderByDescending(p=>p.MonitorId==target?.Id).ThenByDescending(p=>p.Favorite).ToList();
-            list.Children.Add(result.Count==0?Hint(prefs.Profiles.Count==0?"Crea tu primer perfil o importa un archivo JSON.":"Sin resultados."):ProfileTable(result));
+            list.Children.Add(result.Count==0?Hint(prefs.Profiles.Count==0?Lang.Tr("Create your first profile or import a JSON file."):Lang.Tr("No matches.")):ProfileTable(result));
         }
         filter.TextChanged+=(_,_)=>ShowResults();
         ShowResults();
-        Add(Subtitle("Crear con un nombre sugerido"));
+        Add(Subtitle(Lang.Tr("Start with a suggested name")));
         Add(Actions(Suggestions.Select(name=>{
             var b=Btn(name,()=>Edit(null,name));b.IsEnabled=capture.IsEnabled;return b;
         }).ToArray()));
     }
     void Import(bool backup)
     {
-        var dlg=new OpenFileDialog{Filter=backup?"Copias de perfil|*-antes.json":"Perfiles JSON|*.json",Title=backup?"Recuperar un perfil anterior":"Importar perfil"};
+        var dlg=new OpenFileDialog{Filter=backup?Lang.Tr("Profile backups|*-antes.json"):Lang.Tr("JSON profiles|*.json"),Title=backup?Lang.Tr("Restore an earlier profile"):Lang.Tr("Import profile")};
         if(backup)
         {
-            if(!Directory.Exists(history)) {Warn("Todavía no se han guardado copias de cambios.");return;}
+            if(!Directory.Exists(history)) {Warn(Lang.Tr("No backups have been saved yet."));return;}
             dlg.InitialDirectory=history;
         }
         if(dlg.ShowDialog(this)!=true)return;
         var p=Files.Load<Profile>(dlg.FileName);
         p.Validate();p.Id=Guid.NewGuid().ToString("N");p.Favorite=false;
         SaveProfile(p);
-        SetStatus("Perfil importado. Revisa los valores antes de aplicar.");
+        SetStatus(Lang.Tr("Profile imported. Review the settings before applying."));
     }
     void Export(Profile p)
     {
         var dlg=new SaveFileDialog{FileName=string.Concat(p.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c))+".json",
-            Filter="Perfil JSON|*.json",Title="Exportar perfil"};
-        if(dlg.ShowDialog(this)==true){Files.Save(dlg.FileName,p);SetStatus("Perfil exportado.");}
+            Filter=Lang.Tr("JSON profile|*.json"),Title=Lang.Tr("Export profile")};
+        if(dlg.ShowDialog(this)==true){Files.Save(dlg.FileName,p);SetStatus(Lang.Tr("Profile exported."));}
     }
     void SaveProfile(Profile p)
     {
@@ -80,7 +80,7 @@ public partial class Shell
     }
     void Remove(Profile p)
     {
-        if(MessageBox.Show(this,$"¿Eliminar «{p.Name}» y sus reglas y atajos?","Eliminar perfil",MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+        if(MessageBox.Show(this,Lang.Format($"Delete “{p.Name}” and its rules and shortcuts?"),Lang.Tr("Delete profile"),MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
         prefs.Profiles.Remove(p);
         if(prefs.DefaultId==p.Id)
         {
@@ -101,23 +101,23 @@ public partial class Shell
         {
             if(busy)return;
             await Detect();
-            if(!CanCaptureProfile) {Warn(target?.IsInternal==true?PanelStatus():"Hace falta una lectura de un monitor identificable.");return;}
+            if(!CanCaptureProfile) {Warn(target?.IsInternal==true?PanelStatus():Lang.Tr("A reading from an identifiable display is required."));return;}
         }
         if(editing || finishingLive || busy)return;
         editing=true;
         page=1;
         StopScroll();
         RefreshNav();
-        var jumpTitle=Text("EN ESTE PERFIL",11,Accent,true);
+        var jumpTitle=Text(Lang.Tr("IN THIS PROFILE"),11,Accent,true);
         jumpTitle.Margin=new(15,5,0,5);
         EditorLinks.Children.Add(jumpTitle);
         EditorLink("General");
         automation.Pause();
-        Heading.Text=source==null?"Nuevo perfil":"Editar perfil";
+        Heading.Text=source==null?Lang.Tr("New profile"):Lang.Tr("Edit profile");
         Body.Children.Clear();Scroll.ScrollToTop();
         if(source!=null && source.MonitorId==snap?.Monitor.Id)source=source.ForDisplay(snap.Monitor);
-        var name=Field(source?.Name??suggestion??"Mi perfil",290);
-        var favorite=Check("Favorito",source?.Favorite??false);
+        var name=Field(source?.Name??suggestion??Lang.Tr("My profile"),290);
+        var favorite=Check(Lang.Tr("Favorite"),source?.Favorite??false);
         var selected=new Dictionary<byte,uint>(source?.Values??[]);
         var colors=new Dictionary<int,int>(source?.Colors??[]);
         int? vibrance=source?.DigitalVibrance;
@@ -127,8 +127,8 @@ public partial class Shell
         int? panel=source==null && canSetPanel?snap!.Panel!.Percent:source?.PanelBrightness;
         async void Commit(bool apply)
         {
-            if(colors.Count==0 && selected.Count==0 && !vibrance.HasValue && !panel.HasValue){Warn("Selecciona al menos un ajuste.");return;}
-            if(panel.HasValue && selected.ContainsKey(0x10)){Warn("Elige una sola opción de brillo. Desmarca el brillo de Windows o el de DDC/CI.");return;}
+            if(colors.Count==0 && selected.Count==0 && !vibrance.HasValue && !panel.HasValue){Warn(Lang.Tr("Select at least one setting."));return;}
+            if(panel.HasValue && selected.ContainsKey(0x10)){Warn(Lang.Tr("Choose one brightness control. Clear either Windows or DDC/CI brightness."));return;}
             var next=new Profile{Name=name.Text.Trim(),Favorite=favorite.IsChecked==true,MonitorId=source?.MonitorId??snap!.Monitor.Id,
                 Colors=new(colors),Values=new(selected),DigitalVibrance=vibrance,PanelBrightness=panel};
             if(source!=null)next.Id=source.Id;
@@ -139,45 +139,45 @@ public partial class Shell
             if(compatible && (check.Values.Count>0 || check.DigitalVibrance.HasValue || check.PanelBrightness.HasValue)
                 && check.Conflict(snap) is string reason)
             {Warn(reason);return;}
-            if(apply && !Usable(next)){Warn(next.Conflict(snap)??"Control bloqueado.");return;}
+            if(apply && !Usable(next)){Warn(next.Conflict(snap)??Lang.Tr("Control locked."));return;}
             try{PersistProfile(next);}
             catch(Exception ex){Warn(ex.Message);return;}
             bool ok=await FinishLive(apply?next:null);
             Navigate(1);
             if(ok && apply)Apply(next);
-            else if(ok)SetStatus("Perfil guardado. La pantalla conserva su configuración.");
+            else if(ok)SetStatus(Lang.Tr("Profile saved. The previous display settings are preserved."));
         }
-        var toggle=Check("Vista previa en vivo",compatible && snap?.Monitor.Unique==true);
+        var toggle=Check(Lang.Tr("Live preview"),compatible && snap?.Monitor.Unique==true);
         toggle.IsEnabled=toggle.IsChecked==true;
         if(toggle.IsEnabled)StartLive();
         toggle.Unchecked+=async (_,_)=>await FinishLive();
         toggle.Checked+=(_,_)=>StartLive();
-        var applyButton=Btn("Guardar y aplicar",()=>Commit(true),true);
+        var applyButton=Btn(Lang.Tr("Save and apply"),()=>Commit(true),true);
         applyButton.IsEnabled=compatible;
-        EditorBar.Child=Row(toggle,Actions(Btn("Cancelar",()=>Navigate(1)),Btn("Guardar",()=>Commit(false)),applyButton));
+        EditorBar.Child=Row(toggle,Actions(Btn(Lang.Tr("Cancel"),()=>Navigate(1)),Btn(Lang.Tr("Save"),()=>Commit(false)),applyButton));
         EditorBar.Visibility=Visibility.Visible;
-        Add(Card(Stack(Text("Nombre del perfil",13,Muted,true,7),Actions(name,favorite),
-            Text("Mueve los deslizadores para probar los cambios. Guardar y Cancelar restauran la pantalla. Guardar y aplicar activa el perfil completo.",12,Muted))));
+        Add(Card(Stack(Text(Lang.Tr("Profile name"),13,Muted,true,7),Actions(name,favorite),
+            Text(Lang.Tr("Move the sliders to try changes. Save and Cancel restore the display. Save and apply activates the entire profile."),12,Muted))));
         if(source!=null)
         {
             var saved=ByProfileId(source.Id)??source;
-            var duplicate=Btn("Duplicar",()=>SaveProfile(source.Copy()));
-            var export=Btn("Exportar JSON",()=>Export(source));
+            var duplicate=Btn(Lang.Tr("Duplicate"),()=>SaveProfile(source.Copy()));
+            var export=Btn(Lang.Tr("Export JSON"),()=>Export(source));
             duplicate.IsEnabled=export.IsEnabled=source.HasSettings();
-            Add(Actions(duplicate,export,Btn("Eliminar",()=>Remove(saved))));
-            if(!source.HasSettings())Add(Hint("Este perfil solo tenía opciones retiradas. Selecciona al menos un ajuste antes de guardarlo."));
+            Add(Actions(duplicate,export,Btn(Lang.Tr("Delete"),()=>Remove(saved))));
+            if(!source.HasSettings())Add(Hint(Lang.Tr("This profile only used retired options. Select at least one setting before saving.")));
         }
         if((compatible && (snap?.Monitor.IsInternal==true || ShowVibrance)) || panel.HasValue || vibrance.HasValue)
-            Add(EditorSection("Brillo y color","Brillo y color"));
+            Add(EditorSection(Lang.Tr("Brightness & color"),Lang.Tr("Brightness & color")));
         if((compatible && snap?.Monitor.IsInternal==true) || panel.HasValue)
-            Add(PercentProfileCard("Brillo de Windows","Incluir brillo de Windows",
-                canSetPanel,panel,snap?.Panel?.Percent,n=>panel=n,compatible?PanelStatus():"Este valor pertenece a otra pantalla.",snap?.Panel?.Levels));
+            Add(PercentProfileCard(Lang.Tr("Windows brightness"),Lang.Tr("Include Windows brightness"),
+                canSetPanel,panel,snap?.Panel?.Percent,n=>panel=n,compatible?PanelStatus():Lang.Tr("This value belongs to another display."),snap?.Panel?.Levels));
         if((compatible && ShowVibrance) || vibrance.HasValue)
-            Add(PercentProfileCard(ColorName+" · "+VendorName,"Incluir "+ColorName,
-                canSetVibrance,vibrance,snap?.Vibrance?.Percent,n=>vibrance=n,compatible?VibranceStatus():"Este valor pertenece a otra pantalla."));
+            Add(PercentProfileCard(ColorName+" · "+VendorName,Lang.Tr("Include ")+ColorName,
+                canSetVibrance,vibrance,snap?.Vibrance?.Percent,n=>vibrance=n,compatible?VibranceStatus():Lang.Tr("This value belongs to another display.")));
         if(!compatible || snap==null)
         {
-            Add(Subtitle("Perfil de otra pantalla"),Hint("Conecta el monitor original para ajustar los valores."),Text(string.Join("   ",selected.Select(x=>$"0x{x.Key:X2} = {x.Value}"))));
+            Add(Subtitle(Lang.Tr("Profile for another display")),Hint(Lang.Tr("Connect the original monitor to edit its settings.")),Text(string.Join("   ",selected.Select(x=>$"0x{x.Key:X2} = {x.Value}"))));
             return;
         }
         var s=snap;
@@ -187,18 +187,18 @@ public partial class Shell
         var missing=selected.Where(x=>toShow.All(f=>f.Code!=x.Key)).ToArray();
         if(missing.Length>0)
         {
-            Add(Subtitle("Ajustes guardados sin acceso"),Hint("Desmarca los ajustes que quieras quitar de este perfil. Mientras se incluyan, no podrás aplicarlo."));
+            Add(Subtitle(Lang.Tr("Unavailable saved settings")),Hint(Lang.Tr("Clear any settings you want to remove. This profile cannot be applied while unavailable settings are selected.")));
             foreach(var (code,value) in missing)
             {
                 var use=Check(Catalog.Label(s.Monitor,code)+" · DDC/CI",true,enabled=>{
                     if(enabled)selected[code]=value;else selected.Remove(code);
                 });
-                string cause=IsBlocked(code)?"Bloqueado":"No disponible";
+                string cause=IsBlocked(code)?Lang.Tr("Locked"):Lang.Tr("Unavailable");
                 Add(Card(Row(use,Text($"{cause}   ·   {Catalog.Option(s.Monitor,code,value)}",13,Yellow)),13));
             }
         }
-        if(toShow.Length>0 || !s.Monitor.IsInternal)Add(EditorSection("Controles DDC/CI","Controles DDC/CI"));
-        if(!Ready && !s.Monitor.IsInternal)Add(Hint(canSetVibrance?"Sin lectura DDC/CI. Puedes guardar solo el color de la GPU.":"Sin lectura DDC/CI."));
+        if(toShow.Length>0 || !s.Monitor.IsInternal)Add(EditorSection(Lang.Tr("DDC/CI controls"),Lang.Tr("DDC/CI controls")));
+        if(!Ready && !s.Monitor.IsInternal)Add(Hint(canSetVibrance?Lang.Tr("No DDC/CI reading. You can still save GPU color."):Lang.Tr("No DDC/CI reading.")));
         bool rgbLocked=Catalog.RgbLocked(s);
         ExternalRgb(editor:true);
         foreach(var f in toShow)
@@ -237,26 +237,26 @@ public partial class Shell
         snap.Colors.Count>0 || snap.Values.Any(f=>Catalog.ProfileControl(snap.Monitor,f.Code) && f.Value.HasValue && Catalog.Accepts(snap,f.Code,f.Value.Value) && !IsBlocked(f.Code)));
     bool ShowVibrance=>snap?.Monitor.Gpu is "NVIDIA" or "AMD" || snap?.Vibrance?.Percent is >=0 and <=100;
     string VendorName=>snap?.Monitor.Gpu=="AMD"?"AMD":"NVIDIA";
-    string ColorName=>VendorName=="AMD"?"Saturación":"Digital Vibrance";
+    string ColorName=>VendorName=="AMD"?Lang.Tr("Saturation"):"Digital Vibrance";
     string PanelStatus()
     {
-        if(target?.Unique!=true)return "Windows no puede identificar la pantalla integrada de forma inequívoca. Solo lectura.";
-        if(PanelBlocked())return "Brillo bloqueado tras un error de verificación. Consulta Diagnóstico.";
-        if(snap?.Panel is not { } state)return "No hay lectura del brillo de Windows. Actualiza la detección o consulta Diagnóstico.";
+        if(target?.Unique!=true)return Lang.Tr("Windows cannot uniquely identify the built-in display. Read only.");
+        if(PanelBlocked())return Lang.Tr("Brightness locked after a verification error. Check Diagnostics.");
+        if(snap?.Panel is not { } state)return Lang.Tr("No Windows brightness reading. Refresh the display or check Diagnostics.");
         if(!string.IsNullOrWhiteSpace(state.Error))return state.Error;
-        if(!PanelReady)return "El controlador de la pantalla integrada solo permite leer el brillo.";
-        return $"Windows admite {state.Levels.Length} niveles de brillo en esta pantalla.";
+        if(!PanelReady)return Lang.Tr("The built-in display driver allows read-only access to brightness.");
+        return Lang.Format($"Windows supports {state.Levels.Length} brightness levels on this display.");
     }
     string VibranceStatus()
     {
-        if(snap?.Vibrance is not { } state)return ColorName+" no está disponible para esta pantalla.";
-        if(!snap.Monitor.Unique)return "Solo lectura por identidad ambigua.";
-        if(VibranceBlocked())return "Bloqueado tras un error de verificación. Consulta Diagnóstico.";
+        if(snap?.Vibrance is not { } state)return ColorName+Lang.Tr(" is unavailable for this display.");
+        if(!snap.Monitor.Unique)return Lang.Tr("Read only due to ambiguous display identity.");
+        if(VibranceBlocked())return Lang.Tr("Locked after a verification error. Check Diagnostics.");
         if(!string.IsNullOrWhiteSpace(state.Error))return state.Error;
-        if(VendorName=="AMD" && VibranceReady)return "Saturación AMD · Escala de 0 a 100 % del intervalo del controlador.";
-        return VibranceReady?"Ajuste de color de la GPU. Es independiente del OSD y de RTX Dynamic Vibrance.":"Solo lectura.";
+        if(VendorName=="AMD" && VibranceReady)return Lang.Tr("AMD saturation · 0 to 100% of the driver range.");
+        return VibranceReady?Lang.Tr("GPU color setting. Independent of the monitor menu and RTX Dynamic Vibrance."):Lang.Tr("Read only.");
     }
-    static string PercentValue(int? n)=>n is >=0 and <=100?$"{n} %":"Sin lectura";
+    static string PercentValue(int? n)=>n is >=0 and <=100?$"{n} %":Lang.Tr("No reading");
     static string PanelValue(int? n)=>PercentValue(n);
     static string VibranceValue(int? n)=>PercentValue(n);
     Border PercentProfileCard(string label,string accessibleName,bool canSet,int? original,int? current,
@@ -271,10 +271,10 @@ public partial class Shell
         {
             bool outdated=original.HasValue && levels!=null && !levels.Contains(original.Value);
             int planned=outdated?current.Value:original??current.Value;
-            string prompt=$"Inicial · {current} %   ·   "+(levels==null
-                ?"Si dejas la casilla sin marcar, el perfil no modifica el color de la GPU."
-                :"El deslizador usa los niveles que admite Windows.");
-            help.Text=outdated?$"El nivel guardado de {original} % ya no está disponible. Elige otro nivel o desmarca el ajuste.":prompt;
+            string prompt=Lang.Format($"Initial · {current}%   ·   ")+(levels==null
+                ?Lang.Tr("Leave this unchecked to keep GPU color unchanged.")
+                :Lang.Tr("The slider uses the levels supported by Windows."));
+            help.Text=outdated?Lang.Format($"The saved level of {original}% is no longer available. Choose a new level or clear the setting."):prompt;
             void Select(int? n){assign(n);help.Text=prompt;QueueLive(levels==null?MonitorService.LiveEdit.Saturation:MonitorService.LiveEdit.Panel,n);}
             var slider=PercentSlider(levels==null?ColorName:label,planned,n=>{planned=n;if(include.IsChecked==true)Select(n);},levels);
             slider.IsEnabled=original.HasValue;
@@ -284,10 +284,10 @@ public partial class Shell
         }
         else
         {
-            value=Text(original.HasValue?$"Guardado · {original} %":PercentValue(current),14,Muted);
+            value=Text(original.HasValue?Lang.Format($"Saved · {original}%"):PercentValue(current),14,Muted);
             include.Checked+=(_,_)=>assign(original);
             include.Unchecked+=(_,_)=>assign(null);
-            if(original.HasValue)help.Text+=" Desmarca la casilla para quitarlo del perfil.";
+            if(original.HasValue)help.Text+=Lang.Tr(" Clear the checkbox to remove it from the profile.");
         }
         help.Margin=new(0,3,0,0);
         include.VerticalAlignment=VerticalAlignment.Center;

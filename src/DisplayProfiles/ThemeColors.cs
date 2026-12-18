@@ -8,8 +8,8 @@ namespace DisplayProfiles;
 internal static partial class Ui
 {
     internal static readonly (string Name,string Color)[] Backgrounds=[
-        ("Negro","#000000"),("Pizarra","#1C2127"),("Azul noche","#101B32"),
-        ("Bosque","#10221D"),("Ciruela","#251A2C"),("Niebla","#E3EAF1")];
+        (Lang.Tr("Black"),"#000000"),(Lang.Tr("Slate"),"#1C2127"),(Lang.Tr("Midnight blue"),"#101B32"),
+        (Lang.Tr("Forest"),"#10221D"),(Lang.Tr("Plum"),"#251A2C"),(Lang.Tr("Mist"),"#E3EAF1")];
 
     internal static bool IsHex(string? text)=>text is {Length:7} && text[0]=='#' && text.Skip(1).All(Uri.IsHexDigit);
     internal static string Hex(Color c)=>$"#{c.R:X2}{c.G:X2}{c.B:X2}";

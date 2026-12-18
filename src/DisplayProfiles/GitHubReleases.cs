@@ -15,6 +15,17 @@ internal sealed record Release(Version Version,string Tag,Uri? Download,int Size
 internal sealed class GitHubReleases
 {
     internal static readonly Version Current=Version.Parse(typeof(Shell).Assembly.GetName().Version!.ToString(3));
+    internal static string Label(Version version) => version.ToString(version.Build > 0 ? 3 : 2);
+
+    // GitHub may use v1.0 or v1.0.1. Signed manifests always carry all three components.
+    internal static Version? ParseTag(string tag)
+    {
+        string number=tag.StartsWith('v') ? tag[1..] : tag;
+        if(!Version.TryParse(number,out var parsed))return null;
+        if(parsed.Build < 0 && parsed.ToString(2)==number)number+=".0";
+        return Package.ParseVersion(number);
+    }
+
     static readonly HttpClient Network=new(new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false})
         {Timeout=TimeSpan.FromSeconds(30)};
     readonly HttpClient client;
@@ -22,7 +33,7 @@ internal sealed class GitHubReleases
     internal string Project=>"https://github.com/"+repo;
     internal GitHubReleases(string name,HttpClient? testClient=null)
     {
-        repo=Repository(name)??throw new ArgumentException("Repositorio no válido.");
+        repo=Repository(name)??throw new ArgumentException(Lang.Tr("Invalid repository."));
         client=testClient??Network;
     }
     internal static string? Repository(string? input)
@@ -55,24 +66,24 @@ internal sealed class GitHubReleases
                 continue;
             }
             if((int)response.StatusCode is >=300 and <400)
-                throw new InvalidDataException("GitHub indicó un destino de descarga no permitido.");
+                throw new InvalidDataException(Lang.Tr("GitHub returned a download destination that is not allowed."));
             if(response.StatusCode==HttpStatusCode.NotFound)
-                throw new InvalidDataException("No hay versiones públicas disponibles. Si el repositorio es privado, ábrelo en GitHub con tu cuenta.");
+                throw new InvalidDataException(Lang.Tr("No public releases available. If the repository is private, sign in to GitHub and open the project there."));
             if((int)response.StatusCode is 403 or 429)
-                throw new InvalidDataException("GitHub ha limitado las consultas. Inténtalo más tarde.");
-            if(response.StatusCode!=HttpStatusCode.OK)throw new HttpRequestException("GitHub no respondió correctamente.");
-            if(response.Content.Headers.ContentLength>limit)throw new InvalidDataException("Descarga demasiado grande.");
+                throw new InvalidDataException(Lang.Tr("GitHub rate limit reached. Try again later."));
+            if(response.StatusCode!=HttpStatusCode.OK)throw new HttpRequestException(Lang.Tr("GitHub returned an unexpected response."));
+            if(response.Content.Headers.ContentLength>limit)throw new InvalidDataException(Lang.Tr("Download too large."));
             using var stream=await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var output=new MemoryStream();
             byte[] buffer=new byte[32768];
             int count;
             while((count=await stream.ReadAsync(buffer,token).ConfigureAwait(false))>0){
-                if(output.Length+count>limit)throw new InvalidDataException("Se excedió el límite de descarga.");
+                if(output.Length+count>limit)throw new InvalidDataException(Lang.Tr("Download limit exceeded."));
                 output.Write(buffer,0,count);
             }
             return output.ToArray();
         }
-        throw new InvalidDataException("No se pudo validar el destino de la descarga.");
+        throw new InvalidDataException(Lang.Tr("Could not validate the download destination."));
     }
     internal async Task<Release> Check(CancellationToken token)
     {
@@ -80,15 +91,15 @@ internal sealed class GitHubReleases
         using var doc=JsonDocument.Parse(data);
         var root=doc.RootElement;
         string tag=root.GetProperty("tag_name").GetString()??"";
-        var version=Package.ParseVersion(tag.StartsWith('v')?tag[1..]:tag);
+        var version=ParseTag(tag);
         if(version==null || root.GetProperty("draft").GetBoolean() || root.GetProperty("prerelease").GetBoolean())
-            throw new InvalidDataException("No se encontró una versión estable con etiqueta vX.Y.Z.");
+            throw new InvalidDataException(Lang.Tr("No stable release with a vX.Y or vX.Y.Z tag was found."));
         string expected=$"{Project}/releases/download/{tag}/{Package.Asset}";
         foreach(var item in root.GetProperty("assets").EnumerateArray()){
             if(item.GetProperty("name").GetString()!=Package.Asset)continue;
             int size=item.GetProperty("size").GetInt32();
             if(size is <=0 or >Package.MaxBytes || item.GetProperty("browser_download_url").GetString()!=expected)
-                throw new InvalidDataException("El paquete no corresponde al repositorio seleccionado.");
+                throw new InvalidDataException(Lang.Tr("The package does not match the selected repository."));
             string? digest=item.TryGetProperty("digest",out var hash)?hash.GetString():null;
             return new(version,tag,new Uri(expected),size,digest);
         }
@@ -96,13 +107,13 @@ internal sealed class GitHubReleases
     }
     internal async Task<byte[]> Download(Release release,string runtime,CancellationToken token)
     {
-        var address=release.Download??throw new InvalidDataException("Falta la actualización compacta.");
+        var address=release.Download??throw new InvalidDataException(Lang.Tr("The compact update is missing."));
         if(address.AbsoluteUri!=$"{Project}/releases/download/{release.Tag}/{Package.Asset}" || release.Version<=Current)
-            throw new InvalidDataException("Descarga no válida.");
+            throw new InvalidDataException(Lang.Tr("Invalid download."));
         var data=await Get(address,release.Size,true,token).ConfigureAwait(false);
         if(data.Length!=release.Size || release.Digest!=null &&
             !string.Equals("sha256:"+Convert.ToHexString(SHA256.HashData(data)),release.Digest,StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("La descarga no coincide con la publicada en GitHub.");
+            throw new InvalidDataException(Lang.Tr("The download does not match the GitHub release."));
         Package.Verify(data,Current,release.Version,runtime,Package.PublicKey());
         return data;
     }

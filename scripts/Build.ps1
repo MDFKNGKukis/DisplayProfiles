@@ -5,7 +5,7 @@ param([switch]$Stage,[switch]$SignUpdate)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if ([Environment]::OSVersion.Platform -ne 'Win32NT' -or ![Environment]::Is64BitOperatingSystem) {
-    throw 'Se necesita Windows de 64 bits para compilar y probar la interfaz WPF.'
+    throw 'Building and testing the WPF interface requires 64-bit Windows.'
 }
 
 $root = Split-Path -Parent $PSScriptRoot
@@ -20,13 +20,13 @@ $sdkHash = '0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca
 $feed = 'https://api.nuget.org/v3/index.json'
 
 function Save-DisplayProfilesDownload([string]$Uri, [string]$Target, [string]$ExpectedHash) {
-    # Solo se reemplaza un archivo ausente y nunca se reutiliza una descarga parcial.
+    # Only download missing files. Never reuse a partial download.
     $temp = "$Target.$([Guid]::NewGuid().ToString('N')).tmp"
     try {
         & curl.exe --fail --location --silent --show-error --retry 2 --proto '=https' --proto-redir '=https' --output $temp $Uri
-        if ($LASTEXITCODE -ne 0) { throw "No se pudo descargar $Uri" }
+        if ($LASTEXITCODE -ne 0) { throw "Could not download $Uri" }
         if ($ExpectedHash -and (Get-FileHash -LiteralPath $temp -Algorithm SHA512).Hash -ne $ExpectedHash) {
-            throw 'La descarga del SDK no coincide con el SHA-512 fijado.'
+            throw 'The SDK download failed the pinned SHA-512 check.'
         }
         [IO.File]::Move($temp, $Target)
     }
@@ -47,35 +47,35 @@ function Initialize-DisplayProfilesSdk {
     $sdk = $release.sdks | Where-Object { $_.version -eq $sdkVersion } | Select-Object -First 1
     $file = $sdk.files | Where-Object { $_.url -eq $uri } | Select-Object -First 1
     if (!$file -or $file.hash -ne $sdkHash) {
-        throw "tools/dotnet10.json no coincide con los datos oficiales fijados para $sdkVersion."
+        throw "tools/dotnet10.json does not match the pinned SDK $sdkVersion metadata."
     }
     if (!(Test-Path -LiteralPath $archive) -and !(Test-Path -LiteralPath $dotnet)) {
         Save-DisplayProfilesDownload $uri $archive $sdkHash
     }
     if ((Test-Path -LiteralPath $archive) -and (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash -ne $sdkHash) {
-        throw 'El SHA-512 del SDK local es incorrecto. Se conserva tools/sdk.zip para comprobarlo.'
+        throw 'Invalid local SDK checksum. Inspect tools/sdk.zip.'
     }
     if (!(Test-Path -LiteralPath $dotnet)) {
         if ((Test-Path -LiteralPath $sdkRoot) -and (Get-ChildItem -LiteralPath $sdkRoot -Force)) {
-            throw 'tools/dotnet ya contiene archivos. Se conserva la copia incompleta.'
+            throw 'tools/dotnet already contains files. The incomplete copy has been preserved.'
         }
         [IO.Directory]::CreateDirectory($sdkRoot) | Out-Null
         & tar.exe -xf $archive -C $sdkRoot
-        if ($LASTEXITCODE -ne 0) { throw 'No se pudo extraer el SDK portable.' }
+        if ($LASTEXITCODE -ne 0) { throw 'Could not extract the portable SDK.' }
     }
     $actual = & $dotnet --version
     if ($LASTEXITCODE -ne 0 -or $actual -ne $sdkVersion) {
-        throw "Se esperaba el SDK $sdkVersion en tools/dotnet."
+        throw "Expected SDK $sdkVersion in tools/dotnet."
     }
 }
 
 function Invoke-DisplayProfilesDotnet([string[]]$Parameters) {
     & $dotnet @Parameters
-    if ($LASTEXITCODE -ne 0) { throw "Error de dotnet $($Parameters[0]) (salida $LASTEXITCODE)." }
+    if ($LASTEXITCODE -ne 0) { throw "dotnet $($Parameters[0]) failed with exit code $LASTEXITCODE." }
 }
 
 function Copy-DisplayProfilesLicenses {
-    $dest = Join-Path $output 'licencias'
+    $dest = Join-Path $output 'licenses'
     [IO.Directory]::CreateDirectory($dest) | Out-Null
     $core = Join-Path $env:NUGET_PACKAGES "microsoft.netcore.app.runtime.win-x64/$runtimeVersion"
     $desktop = Join-Path $env:NUGET_PACKAGES "microsoft.windowsdesktop.app.runtime.win-x64/$runtimeVersion"
@@ -87,14 +87,14 @@ function Copy-DisplayProfilesLicenses {
         'WindowsDesktop-LICENSE.txt' = Join-Path $desktop 'LICENSE'
         'System.Management-ThirdPartyNotices.txt' = Join-Path $env:NUGET_PACKAGES "system.management/$runtimeVersion/THIRD-PARTY-NOTICES.TXT"
         'System.CodeDom-ThirdPartyNotices.txt' = Join-Path $env:NUGET_PACKAGES "system.codedom/$runtimeVersion/THIRD-PARTY-NOTICES.TXT"
-        'Licencias.md' = Join-Path $root 'docs/Licencias.md'
+        'Third-party.md' = Join-Path $root 'docs/Third-party.md'
     }
     foreach ($item in $files.GetEnumerator()) {
         Copy-Item -LiteralPath $item.Value -Destination (Join-Path $dest $item.Key) -Force
     }
 }
 
-# Las variables son locales al proceso y se restauran incluso si falla una prueba.
+# Restore process-local environment variables even when a test fails.
 $settings = @{
     DOTNET_ROOT = $sdkRoot
     DOTNET_ROOT_X64 = $sdkRoot
@@ -134,20 +134,25 @@ try {
     )
     Copy-Item -Path (Join-Path $helper 'DisplayProfiles.Updater.*') -Destination $output -Force
     Copy-DisplayProfilesLicenses
-    Copy-Item -LiteralPath (Join-Path $root 'docs/LEEME-portable.txt') -Destination (Join-Path $output 'LEEME.txt') -Force
-    Copy-Item -LiteralPath (Join-Path $root 'docs/Donaciones.md') -Destination $output -Force
+    Copy-Item -LiteralPath (Join-Path $root 'docs/Portable.txt') -Destination (Join-Path $output 'README.txt') -Force
+    Copy-Item -LiteralPath (Join-Path $root 'docs/Support.md') -Destination $output -Force
     if($SignUpdate){
-        $ver=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $output 'DisplayProfiles.dll')).Version.ToString(3)
+        $version=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $output 'DisplayProfiles.dll')).Version
+        $ver=if($version.Build -eq 0){$version.ToString(2)}else{$version.ToString(3)}
+        foreach($name in 'Core.dll','DisplayProfiles.Updater.dll'){
+            $component=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $output $name))
+            if($component.Version -ne $version){throw "Version mismatch in $name"}
+        }
         $release=Join-Path $root "dist/v$ver"
-        if(Test-Path -LiteralPath $release){throw "Ya existe $release. Revisa el numero de version."}
+        if(Test-Path -LiteralPath $release){throw "$release already exists. Check the release version."}
         [IO.Directory]::CreateDirectory($release)|Out-Null
-        & (Join-Path $PSScriptRoot 'Firmar.ps1') -Portable $output -Output (Join-Path $release 'DisplayProfiles-Update-win-x64.zip')
+        & (Join-Path $PSScriptRoot 'Sign-Update.ps1') -Portable $output -Output (Join-Path $release 'DisplayProfiles-Update-win-x64.zip')
         $full=Join-Path $release "DisplayProfiles-$ver-Portable.zip"
         tar.exe -a -cf $full -C (Split-Path -Parent $output) (Split-Path -Leaf $output)
-        if($LASTEXITCODE){throw 'No se pudo crear el portable.'}
-        Write-Host "Listo para revisar en $release"
+        if($LASTEXITCODE){throw 'Could not create the portable ZIP.'}
+        Write-Host "Ready for review in $release"
     }
-    Write-Host "Archivos portables disponibles en $output"
+    Write-Host "Portable build available in $output"
 }
 finally {
     foreach ($pair in $previous.GetEnumerator()) {

@@ -99,7 +99,7 @@ public sealed class AutomationService : IDisposable
     {
         window.VerifyAccess();
         _handle = new WindowInteropHelper(window).EnsureHandle();
-        _source = HwndSource.FromHwnd(_handle) ?? throw new InvalidOperationException("Ventana WPF no disponible.");
+        _source = HwndSource.FromHwnd(_handle) ?? throw new InvalidOperationException(Lang.Tr("WPF window unavailable."));
         _hotkey = hotkey;
         _ruleChanged = ruleChanged;
         _error = error;
@@ -125,8 +125,8 @@ public sealed class AutomationService : IDisposable
             string exe = r?.Exe?.Trim() ?? "";
             if (r is null || exe.Length is <= 4 or >= 260 || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 || exe.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                return "Indica el nombre del ejecutable con extensión .exe, sin ruta ni comodines.";
-            if (string.IsNullOrWhiteSpace(r.ProfileId)) return "Selecciona un perfil para la regla.";
+                return Lang.Tr("Enter the executable name with the .exe extension, without paths or wildcards.");
+            if (string.IsNullOrWhiteSpace(r.ProfileId)) return Lang.Tr("Select a profile for the rule.");
             proposed.Add(r with { Exe = exe });
         }
         if (_enabled == (enabled && proposed.Count > 0) && _rules.SequenceEqual(proposed)) return null;
@@ -185,7 +185,7 @@ public sealed class AutomationService : IDisposable
             // An enumeration failure isn't evidence that the game has exited.
             if (_lastError == ex.Message) return;
             _lastError = ex.Message;
-            _error("No se pudo evaluar la automatización. " + ex.Message);
+            _error(Lang.Tr("Could not evaluate automatic switching. ") + ex.Message);
         }
         finally { _sampling = false; }
     }
@@ -223,12 +223,12 @@ public sealed class AutomationService : IDisposable
         foreach (var b in bindings)
         {
             if (b is null || !TryParse(b.Gesture, out var chord))
-                return "Usa Ctrl o Alt y una letra, número, NumPad0–9 o F1–F24. Puedes añadir Shift. F12 y Alt+F4 están reservados.";
+                return Lang.Tr("Use Ctrl or Alt with a letter, number, NumPad0–9 or F1–F24. Shift is optional. F12 and Alt+F4 are reserved.");
             if (b.Action is not ("profile" or "next" or "previous" or "default"))
-                return "Acción de atajo desconocida.";
+                return Lang.Tr("Unknown shortcut action.");
             if (b.Action == "profile" && string.IsNullOrWhiteSpace(b.ProfileId))
-                return "Selecciona un perfil para el atajo.";
-            if (!wanted.TryAdd(chord, b with { })) return "Atajo repetido en Display Profiles. " + b.Gesture;
+                return Lang.Tr("Select a profile for the shortcut.");
+            if (!wanted.TryAdd(chord, b with { })) return Lang.Tr("Duplicate shortcut in Display Profiles. ") + b.Gesture;
         }
 
         // Keep existing registrations until every new one succeeds. Windows reserves IDs above 0xbfff.
@@ -245,14 +245,14 @@ public sealed class AutomationService : IDisposable
             if (used.Count == 0xbfff)
             {
                 foreach (var id in added) UnregisterHotKey(_handle, id);
-                return "Se alcanzó el límite de identificadores de atajos.";
+                return Lang.Tr("Shortcut ID limit reached.");
             }
             do { _nextId = _nextId % 0xbfff + 1; } while (!used.Add(_nextId));
             if (!RegisterHotKey(_handle, _nextId, chord.Mods | 0x4000, chord.Vk))
             {
                 int code = Marshal.GetLastWin32Error();
                 foreach (var id in added) UnregisterHotKey(_handle, id);
-                return $"El atajo {binding.Gesture} está ocupado o no está disponible (Windows {code}).";
+                return Lang.Format($"The shortcut {binding.Gesture} is in use or unavailable (Windows {code}).");
             }
             added.Add(_nextId);
             adopted.Add(chord, new(_nextId, binding));
@@ -367,13 +367,14 @@ internal static class ProcessSample
 /// <summary>Opt-in shortcut in the current user's Startup folder. No registry writes.</summary>
 public static class StartupService
 {
-    private const string Description = "Display Profiles · Inicio en la bandeja";
+    private const string SpanishDescription = "Display Profiles · Inicio en la bandeja";
+    private const string EnglishDescription = "Display Profiles · Start in system tray";
     private static string LinkPath
     {
         get
         {
             string folder = Environment.GetFolderPath(Environment.SpecialFolder.Startup, Environment.SpecialFolderOption.DoNotVerify);
-            if (string.IsNullOrEmpty(folder)) throw new IOException("Windows no indicó una carpeta de inicio.");
+            if (string.IsNullOrEmpty(folder)) throw new IOException(Lang.Tr("Windows did not report a startup folder."));
             return Path.Combine(folder, "Display Profiles.lnk");
         }
     }
@@ -399,9 +400,9 @@ public static class StartupService
                 if (exists) File.Delete(path);
                 return null;
             }
-            string exe = Environment.ProcessPath ?? throw new IOException("No se encontró el ejecutable.");
+            string exe = Environment.ProcessPath ?? throw new IOException(Lang.Tr("Executable not found."));
             if (Path.GetFileName(exe).Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
-                return "Abre el ejecutable de Display Profiles para configurar el inicio automático.";
+                return Lang.Tr("Run DisplayProfiles.exe to set up automatic startup.");
             string folder = Path.GetDirectoryName(path)!;
             Directory.CreateDirectory(folder);
             string temp = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".lnk");
@@ -411,7 +412,7 @@ public static class StartupService
                 link.SetPath(exe);
                 link.SetWorkingDirectory(Path.GetDirectoryName(exe)!);
                 link.SetArguments("--tray");
-                link.SetDescription(Description);
+                link.SetDescription(Lang.Spanish ? SpanishDescription : EnglishDescription);
                 ((IPersistFile)link).Save(temp, false);
                 File.Move(temp, path, exists);
             }
@@ -422,7 +423,7 @@ public static class StartupService
             }
             return null;
         }
-        catch (Exception ex) { return "No se pudo cambiar el inicio con Windows. " + ex.Message; }
+        catch (Exception ex) { return Lang.Tr("Could not change Windows startup settings. ") + ex.Message; }
     }
 
     private static string ReadOwnedTarget(string path)
@@ -433,7 +434,7 @@ public static class StartupService
             ((IPersistFile)link).Load(path, 0);
             var buffer = new StringBuilder(1024);
             link.GetDescription(buffer, buffer.Capacity);
-            if (buffer.ToString() != Description) throw new IOException("Ya existe un acceso directo ajeno con el mismo nombre.");
+            if (buffer.ToString() is not (SpanishDescription or EnglishDescription)) throw new IOException(Lang.Tr("Another shortcut already uses this name."));
             link.GetPath(buffer, buffer.Capacity, 0, 4 /* SLGP_RAWPATH */);
             return buffer.ToString();
         }

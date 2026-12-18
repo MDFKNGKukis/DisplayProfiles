@@ -32,7 +32,7 @@ public class Preferences
     {
         foreach(var p in Profiles) p.Validate();
         if(Profiles.Select(p=>p.Id).Distinct().Count()!=Profiles.Count || Keys.Any(k=>k==null) || Rules.Any(r=>r==null))
-            throw new InvalidDataException("Preferencias incompletas.");
+            throw new InvalidDataException(Lang.Tr("Incomplete preferences."));
     }
 }
 
@@ -48,7 +48,7 @@ public static class Program
         try
         {
             var path=Path.Combine(storage??Root,"eventos.log");
-            if(storage!=null && !string.Equals(storage,Root,StringComparison.OrdinalIgnoreCase)) message="[SIMULADO] "+message;
+            if(storage!=null && !string.Equals(storage,Root,StringComparison.OrdinalIgnoreCase)) message=Lang.Tr("[SIMULATED] ")+message;
             if(File.Exists(path) && new FileInfo(path).Length>400_000) File.Move(path,path+".1",true);
             File.AppendAllText(path,$"{DateTimeOffset.Now:o}  {message}\r\n");
         } catch(IOException) {} catch(UnauthorizedAccessException) {}

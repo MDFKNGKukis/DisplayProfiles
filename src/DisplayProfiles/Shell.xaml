@@ -28,7 +28,7 @@
   <Grid Grid.Column="1">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <DockPanel Margin="28,20,28,18">
-    <Button DockPanel.Dock="Right" x:Name="Refresh" ToolTip="Detectar pantallas y volver a leer" Content="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="16" Width="38" Height="36" Padding="0"/>
+    <Button DockPanel.Dock="Right" x:Name="Refresh" Content="&#xE72C;" FontFamily="Segoe Fluent Icons" FontSize="16" Width="38" Height="36" Padding="0"/>
     <ComboBox DockPanel.Dock="Right" x:Name="Picker" Width="260" Margin="0,0,10,0" VerticalAlignment="Center"/>
     <TextBlock x:Name="Heading" VerticalAlignment="Center" FontSize="24" FontWeight="SemiBold"/>
    </DockPanel>

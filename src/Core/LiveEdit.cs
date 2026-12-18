@@ -1,4 +1,4 @@
-﻿namespace DisplayProfiles;
+namespace DisplayProfiles;
 
 public sealed partial class MonitorService
 {
@@ -15,7 +15,7 @@ public sealed partial class MonitorService
 
         Profile Plan(IEnumerable<KeyValuePair<int,int>> entries)
         {
-            var p=new Profile{Name="Antes de la edición",MonitorId=initial.Monitor.Id};
+            var p=new Profile{Name=Lang.Tr("Before editing"),MonitorId=initial.Monitor.Id};
             foreach(var (key,v) in entries)
             {
                 if(key==Panel)p.PanelBrightness=v;
@@ -33,30 +33,30 @@ public sealed partial class MonitorService
             if(key==Panel)
             {
                 var panel=service.ReadPanelCore(d);
-                if(panel==null || !panel.Supports(panel.Percent))throw new IOException("Brillo no disponible.");
+                if(panel==null || !panel.Supports(panel.Percent))throw new IOException(Lang.Tr("Brightness unavailable."));
                 return (initial with {Panel=panel},panel.Percent);
             }
             if(key==Saturation)
             {
                 var gpu=service.ReadGpu(d);
-                if(gpu is not {CanWrite:true,Error:null})throw new IOException("Color de GPU no disponible.");
+                if(gpu is not {CanWrite:true,Error:null})throw new IOException(Lang.Tr("GPU color unavailable."));
                 if(gpu is {Raw:int raw,Min:int lo,Max:int hi} && raw!=lo+gpu.Percent*((hi-lo)/100))
-                    throw new IOException("El nivel de GPU original no se puede recuperar con precisión.");
+                    throw new IOException(Lang.Tr("The original GPU level cannot be restored precisely."));
                 return (initial with {Vibrance=gpu},gpu.Percent);
             }
             if(key>=256)
             {
                 byte code=checked((byte)(key-256));
                 if(code is not (0x10 or 0x12 or 0x16 or 0x18 or 0x1A or 0x87 or 0x8A) ||
-                    initial.Find(code) is not {Options.Length:0} expected)throw new IOException("Control no continuo.");
+                    initial.Find(code) is not {Options.Length:0} expected)throw new IOException(Lang.Tr("This control does not support continuous adjustments."));
                 using var bus=service.open(d);
                 var actual=bus.Read(code,expected.Options);
                 if(actual.Value is not uint value || actual.Max!=expected.Max || actual.Momentary)
-                    throw new IOException("El monitor no confirmó la lectura.");
+                    throw new IOException(Lang.Tr("The monitor did not confirm the reading."));
                 return (initial with {Values=initial.Values.Select(v=>v.Code==code?actual:v).ToList()},checked((int)value));
             }
             var (levels,error)=PanelColor.Capture(d,key);
-            if(!levels.TryGetValue(key,out var level))throw new IOException("Color no disponible. "+error);
+            if(!levels.TryGetValue(key,out var level))throw new IOException(Lang.Tr("Color unavailable. ")+error);
             return (initial with {Colors=levels},level.Value);
         }
 
@@ -69,7 +69,7 @@ public sealed partial class MonitorService
                 {
                     last.Remove(key);
                     original.Remove(key);
-                    throw new IOException("Se detectó un cambio externo y se conservó su valor.");
+                    throw new IOException(Lang.Tr("An external change was detected and kept."));
                 }
                 int target=value??original[key];
                 if(now!=target)
@@ -78,7 +78,7 @@ public sealed partial class MonitorService
                     if(request.Conflict(current) is string reason)throw new IOException(reason);
                     if(!original.ContainsKey(key)){
                         var baseline=Plan([new(key,now)]);
-                        if(baseline.Conflict(current)!=null)throw new IOException("No se puede restaurar el valor actual.");
+                        if(baseline.Conflict(current)!=null)throw new IOException(Lang.Tr("Cannot restore the current value."));
                         var saved=new Dictionary<int,int>(original){[key]=now};
                         Files.Save(backup,Plan(saved));
                         original.Add(key,now);
@@ -87,7 +87,7 @@ public sealed partial class MonitorService
                     var report=service.ApplyCore(current,request,history,token,false,true);
                     if(!report.Success)
                         throw new IOException(report.Panel?.Status??report.Vibrance?.Status??report.ColorResult??
-                            report.Results.FirstOrDefault()?.Status??"El dispositivo rechazó la vista previa.");
+                            report.Results.FirstOrDefault()?.Status??Lang.Tr("The device rejected the preview."));
                     last[key]=target;
                 }
                 if(value==null || (original.TryGetValue(key,out int old) && old==target))
@@ -112,7 +112,7 @@ public sealed partial class MonitorService
                 try{Change(key,null,token);}
                 catch(Exception ex) when(ex is not OperationCanceledException){errors.Add(ex.Message);}
             }
-            if(errors.Count>0)throw new IOException(string.Join(" ",errors.Distinct())+" Copia en Historial · "+Path.GetFileName(backup));
+            if(errors.Count>0)throw new IOException(string.Join(" ",errors.Distinct())+Lang.Tr(" Backup in history · ")+Path.GetFileName(backup));
         }
     }
 }

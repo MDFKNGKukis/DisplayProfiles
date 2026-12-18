@@ -1,0 +1,27 @@
+Display Profiles for Windows x64
+
+Extract the entire portable folder to a writable location. Open DisplayProfiles.exe.
+Keep the runtime, updater and licenses together. No separate .NET installation is required.
+
+Set up your first game
+
+1. Choose your display. Create a Desktop or Multimedia profile with the settings you want after playing.
+2. Create a second profile for the game. Use live preview, then Save.
+3. Open Rules & shortcuts and choose your Desktop or Multimedia profile as Default profile.
+4. Add a rule for the game's own .exe. Choose its profile, While running and Default profile on exit.
+5. Enable rules. Leave Display Profiles running in the system tray.
+
+Once the last matching game closes, the app returns to your chosen default.
+Available controls depend on your display, connection and driver.
+Windows display language determines whether the app opens in English or Spanish.
+Other display languages use English.
+
+Updating
+
+Use Update > Check for updates for public stable releases.
+To replace an early test build or install a full release, exit the old app from the system tray
+and extract the new portable ZIP to a separate folder. If Start with Windows was enabled,
+enable it again from the new folder. Settings are stored in %LOCALAPPDATA%\DisplayProfiles.
+
+Project and releases
+https://github.com/MDFKNGKukis/DisplayProfiles

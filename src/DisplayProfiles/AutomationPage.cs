@@ -22,14 +22,14 @@ public partial class Shell
     readonly HashSet<byte> ruleCodes = [];
     bool restoreDefault;
     static readonly string[] shortcutActions = ["profile", "next", "previous", "default"];
-    static readonly string[] shortcutLabels = ["Aplicar un perfil", "Perfil siguiente", "Perfil anterior", "Perfil predeterminado"];
+    static readonly string[] shortcutLabels = [Lang.Tr("Apply a profile"), Lang.Tr("Next profile"), Lang.Tr("Previous profile"), Lang.Tr("Default profile")];
 
     Profile? ByProfileId(string id) => prefs.Profiles.FirstOrDefault(p => p.Id == id);
     void LogRules()
     {
-        string state = !prefs.Auto || prefs.Rules.Count == 0 ? "desactivadas" :
-            RulesReady ? "activadas" : "en espera de pantalla";
-        Program.Log($"Reglas {state} · {prefs.Rules.Count} configuradas.", dataRoot);
+        string state = !prefs.Auto || prefs.Rules.Count == 0 ? Lang.Tr("off") :
+            RulesReady ? Lang.Tr("on") : Lang.Tr("waiting for display");
+        Program.Log(Lang.Format($"Rules {state} · {prefs.Rules.Count} configured."), dataRoot);
     }
 
     void Hotkey(HotkeyBinding binding)
@@ -40,7 +40,7 @@ public partial class Shell
         {
             var available = prefs.Profiles.Where(Usable).ToList();
             int count = available.Count;
-            if (count == 0) { Warn("No hay perfiles disponibles para esta pantalla."); return; }
+            if (count == 0) { Warn(Lang.Tr("No profiles available for this display.")); return; }
             int index = available.FindIndex(p => p.Id == active?.Id);
             choice = binding.Action == "next" ? available[(index + 1) % count]
                 : available[index < 0 ? count - 1 : (index + count - 1) % count];
@@ -48,7 +48,7 @@ public partial class Shell
         else if (binding.Action == "profile") choice = ByProfileId(binding.ProfileId);
         else if (binding.Action == "default") choice = ByProfileId(prefs.DefaultId);
         else return;
-        if (choice == null) { Warn("El atajo requiere un perfil disponible. Revisa Reglas y atajos."); return; }
+        if (choice == null) { Warn(Lang.Tr("This shortcut needs an available profile. Check Rules & shortcuts.")); return; }
         Apply(choice);
     }
 
@@ -79,7 +79,7 @@ public partial class Shell
         if (suspended || snap == null || !snap.Monitor.Unique || snap.Monitor.Id != target?.Id)
         {
             EndRuleSession();
-            if (winner != null) Warn("Regla omitida. No hay una pantalla identificada y disponible.");
+            if (winner != null) Warn(Lang.Tr("Rule skipped. No identified display available."));
             return;
         }
         // Failed applications and manual overrides must never trigger automatic retries.
@@ -91,10 +91,10 @@ public partial class Shell
         if (winner != null)
         {
             var profile = ByProfileId(winner.ProfileId);
-            Program.Log($"Regla detectada · {winner.Exe} → {profile?.Name ?? "sin perfil"}", dataRoot);
+            Program.Log(Lang.Format($"Rule detected · {winner.Exe} → {profile?.Name ?? Lang.Tr("no profile")}"), dataRoot);
             if (profile == null || !Usable(profile))
             {
-                Warn($"Regla omitida para {winner.Exe}. El perfil no está disponible en esta pantalla.");
+                Warn(Lang.Format($"Rule skipped for {winner.Exe}. The profile is unavailable on this display."));
                 return;
             }
             if (beforeRules == null)
@@ -115,22 +115,23 @@ public partial class Shell
         if (beforeRules == null) return;
         Profile? restore = restoreDefault ? ByProfileId(prefs.DefaultId) : previousProfile;
         bool fromSnapshot = !restoreDefault && previousProfile == null;
-        if (!restoreDefault)
+        // A default or previous profile can omit DDC controls changed by a game.
+        // Fill only missing settings from the pre-game snapshot, never edit a saved profile.
+        if (ruleCodes.Count > 0 && (restore != null || fromSnapshot))
         {
-            // A partial desktop profile can omit a control changed by a rule.
-            // Recover those extras from the pre-game snapshot without editing the saved profile.
-            Dictionary<byte, uint> values = previousProfile == null ? [] : new(previousProfile.Values);
+            Dictionary<byte, uint> values = new(restore?.Values ?? []);
             foreach (byte code in ruleCodes)
-            {
-
                 if (beforeRules.Find(code)?.Value is uint n) values.TryAdd(code, n);
-            }
-            if (values.Count > (previousProfile?.Values.Count ?? 0))
+            if (values.Count > (restore?.Values.Count ?? 0))
             {
-                restore = new Profile { Name = previousProfile?.Name ?? "Ajustes anteriores",
-                    MonitorId = beforeRules.Monitor.Id, Values = values, Colors=new(previousProfile?.Colors??[]), DigitalVibrance = previousProfile?.DigitalVibrance,
-                    PanelBrightness = previousProfile?.PanelBrightness };
-                if (previousProfile != null) restore.Id = previousProfile.Id;
+                restore = new Profile
+                {
+                    Id = restore?.Id ?? Guid.NewGuid().ToString("N"),
+                    Name = restore?.Name ?? Lang.Tr("Previous settings"),
+                    MonitorId = restore?.MonitorId ?? beforeRules.Monitor.Id,
+                    Values = values, Colors = new(restore?.Colors ?? []),
+                    DigitalVibrance = restore?.DigitalVibrance, PanelBrightness = restore?.PanelBrightness
+                };
             }
         }
         // An explicit desktop value takes priority. A legacy profile remains unchanged on disk.
@@ -138,7 +139,7 @@ public partial class Shell
         {
             restore = new Profile
             {
-                Id = restore?.Id ?? Guid.NewGuid().ToString("N"), Name = restore?.Name ?? "Ajustes anteriores",
+                Id = restore?.Id ?? Guid.NewGuid().ToString("N"), Name = restore?.Name ?? Lang.Tr("Previous settings"),
                 MonitorId = restore?.MonitorId ?? beforeRules.Monitor.Id,
                 Colors=new(restore?.Colors??[]),
                 Values = restore == null ? [] : new(restore.Values),
@@ -151,16 +152,16 @@ public partial class Shell
         {
             pendingRule = true;
             pendingWinner = null;
-            Warn("Falta una lectura para volver al escritorio. Actualiza la pantalla.");
+            Warn(Lang.Tr("A reading is missing for desktop restoration. Refresh the display."));
             return;
         }
         EndRuleSession();
         if (restore == null || !Usable(restore))
         {
-            Warn("No se pudo restaurar el perfil. Revisa el predeterminado y la compatibilidad del monitor.");
+            Warn(Lang.Tr("Could not restore the profile. Check your default and display compatibility."));
             return;
         }
-        Program.Log($"Fin de la regla · restaurando {restore.Name}", dataRoot);
+        Program.Log(Lang.Format($"Rule ended · restoring {restore.Name}"), dataRoot);
         Apply(restore, fromSnapshot);
     }
 
@@ -168,7 +169,7 @@ public partial class Shell
     {
         enabled &= rules.Count != 0;
         if (enabled && rules.Any(r => r.RestoreDefault && ByProfileId(prefs.DefaultId)?.MonitorId != ByProfileId(r.ProfileId)?.MonitorId))
-            return "Elige un perfil predeterminado de la misma pantalla que la regla.";
+            return Lang.Tr("Choose a default profile for the same display as the rule.");
         if (automation.SetRules(enabled, rules) is string problem) return problem;
         var previous = (prefs.Auto, prefs.Rules);
         (prefs.Auto, prefs.Rules) = (enabled, rules);
@@ -177,7 +178,7 @@ public partial class Shell
         {
             (prefs.Auto, prefs.Rules) = previous;
             automation.SetRules(prefs.Auto, prefs.Rules);
-            return "No se guardaron las reglas. " + e.Message;
+            return Lang.Tr("Could not save rules. ") + e.Message;
         }
         LogRules();
         return null;
@@ -193,23 +194,23 @@ public partial class Shell
         {
             prefs.Keys = previous;
             automation.SetHotkeys(previous);
-            return "No se guardaron los atajos. " + e.Message;
+            return Lang.Tr("Could not save shortcuts. ") + e.Message;
         }
         return null;
     }
 
     void AutomationPage()
     {
-        var toggle = Check("Activar reglas", prefs.Auto, enabled =>
+        var toggle = Check(Lang.Tr("Enable rules"), prefs.Auto, enabled =>
         {
             if (ChangeRules(enabled, prefs.Rules) is string problem) Warn(problem);
             Draw();
         });
         toggle.IsEnabled = prefs.Rules.Count != 0;
         var all = prefs.Profiles;
-        string[] options = ["Sin predeterminado", .. all.Select(p => p.Name + (p.MonitorId == prefs.Monitor ? "" : " · otra pantalla"))];
+        string[] options = [Lang.Tr("No default"), .. all.Select(p => p.Name + (p.MonitorId == prefs.Monitor ? "" : Lang.Tr(" · different display")))];
         var preset = Choose(options, 236, all.FindIndex(p => p.Id == prefs.DefaultId) + 1);
-        AutomationProperties.SetName(preset, "Perfil predeterminado");
+        AutomationProperties.SetName(preset, Lang.Tr("Default profile"));
         preset.SelectionChanged += (_, _) =>
         {
             if (preset.SelectedIndex < 0) return;
@@ -217,7 +218,7 @@ public partial class Shell
             var selected = preset.SelectedIndex == 0 ? null : all[preset.SelectedIndex - 1];
             if (prefs.Rules.Any(r => r.RestoreDefault && ByProfileId(r.ProfileId)?.MonitorId != selected?.MonitorId)
                 || (selected == null && prefs.Keys.Any(k => k.Action == "default")))
-                Warn("El predeterminado está en uso. Cambia antes la restauración de las reglas o los atajos.");
+                Warn(Lang.Tr("The default is in use. Change the associated rules or shortcuts first."));
             else
             {
                 prefs.DefaultId = selected?.Id ?? "";
@@ -225,59 +226,59 @@ public partial class Shell
             }
             Draw();
         };
-        string state = prefs.Rules.Count == 0 ? "Cambio por aplicación" :
-            !prefs.Auto ? "Reglas desactivadas" :
-            !RulesReady ? "Esperando al monitor" : "Reglas activas";
-        string hint = prefs.Rules.Count == 0 ? "Añade una regla y activa el cambio automático." :
-            !prefs.Auto ? "Las reglas están guardadas. Marca «Activar reglas» para usarlas." :
-            !RulesReady ? "La detección se reanudará al confirmar la pantalla y sus controles." :
-            automation.Detected is AppRule detected ? $"Detectado · {detected.Exe}" :
-            "Esperando una aplicación. Se requieren dos detecciones consecutivas.";
+        string state = prefs.Rules.Count == 0 ? Lang.Tr("Automatic switching") :
+            !prefs.Auto ? Lang.Tr("Rules disabled") :
+            !RulesReady ? Lang.Tr("Waiting for display") : Lang.Tr("Rules enabled");
+        string hint = prefs.Rules.Count == 0 ? Lang.Tr("Add a game rule and enable automatic switching.") :
+            !prefs.Auto ? Lang.Tr("Rules saved. Select “Enable rules” to use them.") :
+            !RulesReady ? Lang.Tr("Detection will resume once the display and its controls are confirmed.") :
+            automation.Detected is AppRule detected ? Lang.Format($"Detected · {detected.Exe}") :
+            Lang.Tr("Waiting for a game. Two consecutive detections are required.");
         Add(Card(Stack(
             Row(Stack(Text(state, 16, prefs.Rules.Count == 0 ? White : prefs.Auto && RulesReady ? Green : Yellow, true, 4),
                 Text(hint, 13, Muted, false, 16)), toggle),
-            Row(Text("Perfil predeterminado", 14, White, true), preset))));
+            Row(Text(Lang.Tr("Default profile"), 14, White, true), preset))));
 
         bool available = all.Any(p => p.MonitorId == prefs.Monitor);
-        if (!available) Add(Card(Row(Text("Guarda un perfil de esta pantalla para asociarlo a una aplicación.", 13, Muted),
-            Btn("Ir a Mis perfiles", () => Navigate(1))), 14));
-        var addRule = Btn("Añadir regla", () => EditAppRule(-1), true, "\uE710");
+        if (!available) Add(Card(Row(Text(Lang.Tr("Save a profile for this display to use it with a game."), 13, Muted),
+            Btn(Lang.Tr("Go to My profiles"), () => Navigate(1))), 14));
+        var addRule = Btn(Lang.Tr("Add rule"), () => EditAppRule(-1), true, "\uE710");
         addRule.IsEnabled = available;
-        Add(Row(Subtitle("Aplicaciones"), addRule),
-            Hint("Gana la prioridad más alta. En caso de empate se prefiere la ventana en primer plano."));
+        Add(Row(Subtitle(Lang.Tr("Games & apps")), addRule),
+            Hint(Lang.Tr("Highest priority wins. The foreground window breaks a tie.")));
         if (prefs.Rules.Count == 0)
-            Add(Card(Row(Text("Asocia el ejecutable del juego con su perfil y elige qué restaurar al salir.", 13, Muted),
+            Add(Card(Row(Text(Lang.Tr("Choose the game's executable, its profile and what to restore on exit."), 13, Muted),
                 Glyph("\uE7FC", Muted, 20)), 16));
         foreach (var (rule, index) in prefs.Rules.Select((r, i) => (r, i)))
         {
             var profile = ByProfileId(rule.ProfileId);
-            string trigger = rule.ForegroundOnly ? "Primer plano" : "En ejecución";
-            string restore = rule.RestoreDefault ? $"Volver a {ByProfileId(prefs.DefaultId)?.Name ?? "predeterminado"}" : "Estado anterior";
+            string trigger = rule.ForegroundOnly ? Lang.Tr("Foreground") : Lang.Tr("Running");
+            string restore = rule.RestoreDefault ? Lang.Format($"Return to {ByProfileId(prefs.DefaultId)?.Name ?? Lang.Tr("default")}") : Lang.Tr("Previous state");
             var details = Stack(Text(rule.Exe, 14, White, true, 3),
-                Text(profile?.Name ?? "Perfil eliminado", 13, profile != null && Usable(profile) ? Accent : Yellow, true, 3),
-                Text($"{trigger}  ·  Prioridad {rule.Priority}  ·  {restore}", 12, Muted));
-            Add(Card(Row(details, Actions(Btn("Editar", () => EditAppRule(index)), Btn("Quitar", () =>
+                Text(profile?.Name ?? Lang.Tr("Deleted profile"), 13, profile != null && Usable(profile) ? Accent : Yellow, true, 3),
+                Text(Lang.Format($"{trigger}  ·  Priority {rule.Priority}  ·  {restore}"), 12, Muted));
+            Add(Card(Row(details, Actions(Btn(Lang.Tr("Edit"), () => EditAppRule(index)), Btn(Lang.Tr("Remove"), () =>
             {
-                if (!ConfirmAutomation($"¿Quitar la regla de {rule.Exe}?")) return;
+                if (!ConfirmAutomation(Lang.Format($"Remove the rule for {rule.Exe}?"))) return;
                 var list = prefs.Rules.ToList();
                 list.RemoveAt(index);
                 if (ChangeRules(prefs.Auto, list) is string problem) Warn(problem);
                 Draw();
             }))), 14));
         }
-        var addKey = Btn("Añadir atajo", () => EditShortcut(-1), false, "\uE765");
+        var addKey = Btn(Lang.Tr("Add shortcut"), () => EditShortcut(-1), false, "\uE765");
         addKey.IsEnabled = available;
-        Add(Row(Subtitle("Atajos globales"), addKey), Hint("Los atajos funcionan con la aplicación minimizada y son independientes de las reglas."));
-        if (prefs.Keys.Count == 0) Add(Card(Text("Puedes elegir una combinación para aplicar un perfil o recorrer los disponibles.", 13, Muted), 16));
+        Add(Row(Subtitle(Lang.Tr("Global shortcuts")), addKey), Hint(Lang.Tr("Shortcuts work while the app is minimized, even when rules are off.")));
+        if (prefs.Keys.Count == 0) Add(Card(Text(Lang.Tr("Choose a key combination to apply a profile or cycle through available profiles."), 13, Muted), 16));
         foreach (var (key, index) in prefs.Keys.Select((k, i) => (k, i)))
         {
             int action = Array.IndexOf(shortcutActions, key.Action);
-            string label = key.Action == "profile" ? ByProfileId(key.ProfileId)?.Name ?? "Perfil eliminado"
-                : action >= 0 ? shortcutLabels[action] : "Acción desconocida";
+            string label = key.Action == "profile" ? ByProfileId(key.ProfileId)?.Name ?? Lang.Tr("Deleted profile")
+                : action >= 0 ? shortcutLabels[action] : Lang.Tr("Unknown action");
             var details = Stack(Text(key.Gesture, 14, Accent, true, 3), Text(label, 13, Muted));
-            Add(Card(Row(details, Actions(Btn("Editar", () => EditShortcut(index)), Btn("Quitar", () =>
+            Add(Card(Row(details, Actions(Btn(Lang.Tr("Edit"), () => EditShortcut(index)), Btn(Lang.Tr("Remove"), () =>
             {
-                if (!ConfirmAutomation($"¿Quitar el atajo {key.Gesture}?")) return;
+                if (!ConfirmAutomation(Lang.Format($"Remove the shortcut {key.Gesture}?"))) return;
                 var list = prefs.Keys.ToList();
                 list.RemoveAt(index);
                 if (ChangeShortcuts(list) is string problem) Warn(problem);
@@ -307,42 +308,42 @@ public partial class Shell
     {
         AppRule? rule = index < 0 ? null : prefs.Rules[index];
         var exe = Field(rule?.Exe ?? "", 302, 259);
-        AutomationProperties.SetName(exe, "Ejecutable");
-        var browse = Btn("Examinar", () =>
+        AutomationProperties.SetName(exe, Lang.Tr("Executable"));
+        var browse = Btn(Lang.Tr("Browse"), () =>
         {
             var open = new Microsoft.Win32.OpenFileDialog
             {
-                Title = "Elegir aplicación", Filter = "Aplicaciones de Windows (*.exe)|*.exe",
+                Title = Lang.Tr("Choose a game or app"), Filter = Lang.Tr("Windows applications (*.exe)|*.exe"),
                 DefaultExt = ".exe", CheckFileExists = true, RestoreDirectory = true
             };
             if (open.ShowDialog(Window.GetWindow(exe)) == true) exe.Text = Path.GetFileName(open.FileName);
         });
         browse.Margin = new Thickness(8, 0, 0, 0);
         var profile = RuleProfiles(rule?.ProfileId);
-        var condition = Choose(new[] { "Mientras esté en ejecución", "Solo en primer plano" }, 285, rule?.ForegroundOnly == true ? 1 : 0);
+        var condition = Choose(new[] { Lang.Tr("While running"), Lang.Tr("Foreground only") }, 285, rule?.ForegroundOnly == true ? 1 : 0);
         var priority = Field((rule?.Priority ?? 1).ToString(), 108, 11);
-        var restore = Choose(new[] { "Perfil o ajustes anteriores", "Perfil predeterminado" }, 410, rule?.RestoreDefault == true ? 1 : 0);
-        var body = Stack(AutoField("Ejecutable (.exe)", Line(exe, browse)),
-            Hint("Se compara el nombre del archivo. No se guarda la ruta."),
-            AutoField("Perfil", profile), Row(AutoField("Activación", condition), AutoField("Prioridad", priority)),
-            AutoField("Al dejar de cumplirse todas las reglas", restore));
-        var enableNow = Check("Activar las reglas al guardar", false);
+        var restore = Choose(new[] { Lang.Tr("Previous profile or settings"), Lang.Tr("Default profile") }, 410, rule?.RestoreDefault == true ? 1 : 0);
+        var body = Stack(AutoField(Lang.Tr("Executable (.exe)"), Line(exe, browse)),
+            Hint(Lang.Tr("Only the file name is matched. The path is never saved.")),
+            AutoField(Lang.Tr("Profile"), profile), Row(AutoField(Lang.Tr("Trigger"), condition), AutoField(Lang.Tr("Priority"), priority)),
+            AutoField(Lang.Tr("When all rules stop matching"), restore));
+        var enableNow = Check(Lang.Tr("Enable rules on save"), false);
         if (!prefs.Auto)
         {
-            body.Children.Add(Text("Las reglas están desactivadas.", 13, Yellow, true, 3));
+            body.Children.Add(Text(Lang.Tr("Rules are disabled."), 13, Yellow, true, 3));
             body.Children.Add(enableNow);
         }
-        AutomationDialog(rule == null ? "Añadir regla" : "Editar regla", body, exe, () =>
+        AutomationDialog(rule == null ? Lang.Tr("Add rule") : Lang.Tr("Edit rule"), body, exe, () =>
         {
-            if (profile.SelectedItem is not Profile p) return "Elige un perfil para asociarlo a la aplicación.";
-            if (!int.TryParse(priority.Text, out int rank)) return "La prioridad debe ser un número entero.";
+            if (profile.SelectedItem is not Profile p) return Lang.Tr("Choose a profile for this game or app.");
+            if (!int.TryParse(priority.Text, out int rank)) return Lang.Tr("Priority must be a whole number.");
             var update = new AppRule { Exe = exe.Text.Trim(), ProfileId = p.Id, ForegroundOnly = condition.SelectedIndex == 1,
                 Priority = rank, RestoreDefault = restore.SelectedIndex == 1 };
             if (update.RestoreDefault && ByProfileId(prefs.DefaultId)?.MonitorId != p.MonitorId)
-                return "Elige primero un perfil predeterminado de la misma pantalla en Reglas y atajos.";
+                return Lang.Tr("Choose a default profile for the same display in Rules & shortcuts first.");
             if (prefs.Rules.Where((_, i) => i != index).Any(r => r.Exe.Equals(update.Exe, StringComparison.OrdinalIgnoreCase)
                 && r.ForegroundOnly == update.ForegroundOnly))
-                return "Ya hay una regla para ese ejecutable con la misma activación.";
+                return Lang.Tr("A rule already uses this executable and trigger.");
             var list = prefs.Rules.ToList();
             if (index < 0) list.Add(update); else list[index] = update;
             return ChangeRules(prefs.Auto || enableNow.IsChecked == true, list);
@@ -369,16 +370,16 @@ public partial class Shell
         };
         var action = Choose(shortcutLabels, 410, Math.Max(0, Array.IndexOf(shortcutActions, key?.Action ?? "profile")));
         var profile = RuleProfiles(string.IsNullOrEmpty(key?.ProfileId) ? null : key.ProfileId);
-        var field = AutoField("Perfil", profile);
+        var field = AutoField(Lang.Tr("Profile"), profile);
         field.Visibility = action.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         action.SelectionChanged += (_, _) => field.Visibility = action.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
-        var body = Stack(AutoField("Combinación de teclas", gesture),
-            Hint("Pulsa la combinación o escribe, por ejemplo, Ctrl+Alt+F7. Windows reserva F12."),
-            AutoField("Acción", action), field);
-        AutomationDialog(key == null ? "Añadir atajo" : "Editar atajo", body, gesture, () =>
+        var body = Stack(AutoField(Lang.Tr("Key combination"), gesture),
+            Hint(Lang.Tr("Press the keys or type a combination like Ctrl+Alt+F7. Windows reserves F12.")),
+            AutoField(Lang.Tr("Action"), action), field);
+        AutomationDialog(key == null ? Lang.Tr("Add shortcut") : Lang.Tr("Edit shortcut"), body, gesture, () =>
         {
-            if (action.SelectedIndex == 0 && profile.SelectedItem == null) return "Selecciona un perfil.";
-            if (action.SelectedIndex == 3 && ByProfileId(prefs.DefaultId) == null) return "Elige primero un perfil predeterminado.";
+            if (action.SelectedIndex == 0 && profile.SelectedItem == null) return Lang.Tr("Select a profile.");
+            if (action.SelectedIndex == 3 && ByProfileId(prefs.DefaultId) == null) return Lang.Tr("Choose a default profile first.");
             var update = new HotkeyBinding { Gesture = gesture.Text.Trim(), Action = shortcutActions[action.SelectedIndex],
                 ProfileId = action.SelectedIndex == 0 ? ((Profile)profile.SelectedItem!).Id : "" };
             var list = prefs.Keys.ToList();
@@ -404,9 +405,9 @@ public partial class Shell
         dialog.Loaded += (_, _) => { initial.Focus(); initial.SelectAll(); };
         var error = Text("", 13, Yellow, false, 12);
         error.Visibility = Visibility.Collapsed;
-        var cancel = Btn("Cancelar", () => dialog.DialogResult = false);
+        var cancel = Btn(Lang.Tr("Cancel"), () => dialog.DialogResult = false);
         cancel.IsCancel = true;
-        var apply = Btn("Guardar", () =>
+        var apply = Btn(Lang.Tr("Save"), () =>
         {
             if (save() is string issue) { error.Text = issue; error.Visibility = Visibility.Visible; }
             else dialog.DialogResult = true;
@@ -426,7 +427,7 @@ public partial class Shell
     {
         UIElement Option(string title, string help, bool value, Action<bool> change)
         {
-            var check = Check(value ? "Sí" : "No", value, next =>
+            var check = Check(value ? Lang.Tr("Yes") : "No", value, next =>
             {
                 change(next);
                 Draw();
@@ -444,31 +445,31 @@ public partial class Shell
             catch (Exception e) { assign(!next); Warn(e.Message); }
         }
         Appearance();
-        Add(Subtitle("Inicio y bandeja"),
+        Add(Subtitle(Lang.Tr("Startup & system tray")),
             Card(Stack(
-                Option("Iniciar con Windows", "Abre Display Profiles en la bandeja al iniciar sesión.", StartupService.IsEnabled, next =>
+                Option(Lang.Tr("Start with Windows"), Lang.Tr("Open Display Profiles in the system tray when you sign in."), StartupService.IsEnabled, next =>
                 {
-                    if (!ConfirmAutomation(next ? "¿Crear un acceso directo en tu carpeta Inicio para abrir Display Profiles con Windows?"
-                        : "¿Quitar el acceso directo de Display Profiles de tu carpeta Inicio?")) return;
+                    if (!ConfirmAutomation(next ? Lang.Tr("Create a shortcut in your Startup folder to launch Display Profiles with Windows?")
+                        : Lang.Tr("Remove the Display Profiles shortcut from your Startup folder?"))) return;
                     if (StartupService.SetEnabled(next) is string error) Warn(error);
                 }),
-                Option("Minimizar a la bandeja", "Haz doble clic en el icono para volver a la aplicación.", prefs.Tray,
+                Option(Lang.Tr("Minimize to tray"), Lang.Tr("Double-click the tray icon to open the app."), prefs.Tray,
                     next => Persist(next, value => prefs.Tray = value)),
-                Option("Notificaciones", "Avisa al aplicar un perfil o detectar problemas con la ventana oculta.", prefs.Notifications,
+                Option(Lang.Tr("Notifications"), Lang.Tr("Show profile changes and issues while the window is hidden."), prefs.Notifications,
                     next => Persist(next, value => prefs.Notifications = value)))),
-            Subtitle("Vista y movimiento"),
+            Subtitle(Lang.Tr("Layout & motion")),
             Card(Stack(
-                Option("Vista compacta", "Reduce el espacio entre los elementos de la interfaz.", prefs.Compact,
+                Option(Lang.Tr("Compact view"), Lang.Tr("Reduce spacing between controls."), prefs.Compact,
                     next => Persist(next, value => prefs.Compact = value)),
-                Option("Transiciones suaves", "Cambio gradual del brillo interno y del color SDR en perfiles compatibles. Los demás controles se aplican una sola vez.", prefs.Smooth,
+                Option(Lang.Tr("Smooth transitions"), Lang.Tr("Gradually adjust built-in brightness and SDR color on supported profiles. Other settings change once."), prefs.Smooth,
                     next => Persist(next, value => prefs.Smooth = value)),
-                Option("Animaciones", "Suaviza la transición entre secciones si Windows permite el movimiento.", prefs.Motion,
+                Option(Lang.Tr("Animations"), Lang.Tr("Animate navigation when Windows allows motion."), prefs.Motion,
                     next => Persist(next, value => prefs.Motion = value)))));
 
         Add(
-            Subtitle("Aplicación"),
+            Subtitle(Lang.Tr("Application")),
             Card(Row(Stack(Text("Display Profiles", 15, White, true, 4),
-                Text("Al salir se detienen las reglas y se liberan los atajos globales.", 13, Muted)),
-                Btn("Salir de la aplicación", Close, false, "\uE7E8"))));
+                Text(Lang.Tr("Quitting stops rules and releases global shortcuts."), 13, Muted)),
+                Btn(Lang.Tr("Quit Display Profiles"), Close, false, "\uE7E8"))));
     }
 }
