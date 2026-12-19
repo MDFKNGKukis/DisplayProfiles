@@ -34,8 +34,9 @@ public partial class Shell
     {
         var dialog=new Window{Owner=this,Title=Lang.Tr("Profile preview"),WindowStartupLocation=WindowStartupLocation.CenterOwner,
             Width=464,SizeToContent=SizeToContent.Height,ResizeMode=ResizeMode.NoResize,ShowInTaskbar=false,
-            WindowStyle=WindowStyle.None,Background=Paint("Surface"),Foreground=Paint(White),FontFamily=FontFamily,
+            WindowStyle=WindowStyle.None,Background=Paint("Surface"),Foreground=Paint(White),
             Topmost=true};
+        ApplyTypography(dialog);
         dialog.Resources.MergedDictionaries.Add(Resources);
         var countdown=Text("15 s",19,Accent,true);
         countdown.MinWidth=54;countdown.TextAlignment=TextAlignment.Right;

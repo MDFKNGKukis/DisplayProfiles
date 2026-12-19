@@ -36,14 +36,15 @@ public partial class Shell:Window
     readonly string[] titles=[Lang.Tr("Home"),Lang.Tr("My profiles"),Lang.Tr("Rules & shortcuts"),Lang.Tr("Diagnostics"),Lang.Tr("Preferences"),Lang.Tr("Update")];
     readonly string[] glyphs=["\uE80F","\uE8B7","\uE945","\uE9D9","\uE713","\uEB51"];
     string? configWarning;
-    public Shell(bool startHidden=false) : this(new MonitorService(),Displays.List,Program.Root,startHidden,checkOnStartup:true){}
-    public Shell(MonitorService api,Func<List<Display>> detect,string storage,bool startHidden=false,bool checkOnStartup=false)
+    public Shell(bool startHidden=false) : this(new MonitorService(),Displays.List,Program.Root,startHidden,checkOnStartup:true,confirmExit:true){}
+    public Shell(MonitorService api,Func<List<Display>> detect,string storage,bool startHidden=false,bool checkOnStartup=false,bool confirmExit=false)
     {
         service=api;enumerate=detect;dataRoot=storage;
         config=Path.Combine(storage,"preferencias.json");
         history=Path.Combine(storage,"historial");
         captures=Path.Combine(storage,"diagnosticos");
         InitializeComponent();
+        ApplyTypography(this);
         Refresh.ToolTip=Lang.Tr("Detect displays and refresh readings");
         VersionText.Text="Display Profiles   /   "+Updates.GitHubReleases.Label(Updates.GitHubReleases.Current);
         LoadRepository();
@@ -94,7 +95,9 @@ public partial class Shell:Window
             var handle=new WindowInteropHelper(this).Handle;
             SetTitleBar(this);
             HwndSource.FromHwnd(handle)!.AddHook(Messages);
-            automation=new(this,Hotkey,RuleChanged,Warn);
+            automation=new(this,Hotkey,RuleChanged,Warn) {
+                OnSelectedDisplay=id=>ByProfileId(id)?.MonitorId==prefs.Monitor
+            };
             automation.SetDisplayReady(false);
             var resource=Application.GetResourceStream(new Uri("pack://application:,,,/DisplayProfiles;component/Monitor.ico"));
             using var stream=resource.Stream;
@@ -125,18 +128,11 @@ public partial class Shell:Window
             else if(prefs.Rules.Count!=0) LogRules();
             if(configWarning!=null) Warn(configWarning);
         }
-        Closing+=async (_,e)=>{
-            if(live!=null && !writing){
-                e.Cancel=true;
-                await Task.Yield();
-                await FinishLive();
-                if(!closed)Close();
-                return;
-            }
-            if(writing) {e.Cancel=true;Warn(Lang.Tr("Wait for verification to finish before quitting."));return;}
-            closed=true;updateRequest?.Cancel();operation?.Cancel();topology.Stop();
-            automation?.Dispose();tray.Visible=false;tray.ContextMenuStrip?.Dispose();tray.Icon?.Dispose();tray.Dispose();
-        };
+        Closing+=(_,e)=>ClosingShell(e,confirmExit);
+        if(Application.Current is { } app){
+            app.SessionEnding+=SessionEnding;
+            Closed+=(_,_)=>app.SessionEnding-=SessionEnding;
+        }
     }
 
     nint Messages(nint hwnd,int msg,nint wp,nint lp,ref bool handled)
@@ -216,7 +212,6 @@ public partial class Shell:Window
         if(!IsVisible){drawPending=true;return;}
         drawPending=false;
         StopScroll();
-        Body.LayoutTransform=prefs.Compact ? new System.Windows.Media.ScaleTransform(.92,.92) : null;
         Body.Children.Clear();
         switch(page)
         {
@@ -297,6 +292,7 @@ public partial class Shell:Window
                     }
                 }
             }
+            SeedPresets(current);
             CheckActiveReading();
             if(d.IsInternal && !d.Unique)Warn(Lang.Tr("Duplicate or unidentified built-in display. Read only."));
             else if(PanelReady && !PanelBlocked()) SetStatus(Lang.Tr("Built-in display  ·  Windows brightness ")+PanelValue(current.Panel!.Percent));

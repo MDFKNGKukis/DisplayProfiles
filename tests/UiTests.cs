@@ -67,8 +67,8 @@ internal static partial class UiTests
     static (CheckBox include,Slider slider) VibranceEditor()
     {
         win.UpdateLayout();
-        return (Controls<CheckBox>(win).Single(c=>AutomationProperties.GetName(c)=="Incluir Digital Vibrance"),
-            Controls<Slider>(win).Single(c=>AutomationProperties.GetName(c)=="Digital Vibrance"));
+        return (Controls<CheckBox>(win).Single(c=>AutomationProperties.GetName(c)=="Incluir Saturación NVIDIA"),
+            Controls<Slider>(win).Single(c=>AutomationProperties.GetName(c)=="Saturación NVIDIA"));
     }
     static async Task Idle()
     {
@@ -108,7 +108,7 @@ internal static partial class UiTests
         string config=Path.Combine(data,"preferencias.json");
         var desktop=screens.Single();
         var prefs=Get<Preferences>("prefs");
-        Check(!prefs.Auto && prefs.Rules.Count==0,"primer inicio con reglas desactivadas");
+        Check(prefs.Auto && prefs.Rules.Count==0,"primer inicio con reglas activas sin reglas creadas");
         var original=prefs.Profiles.Single(p=>p.Name.StartsWith("Original"));
         original.Values.Remove(18); // The game changes contrast, but Desktop has no saved contrast.
         original.DigitalVibrance=null; // El escritorio es un perfil anterior a la opción NVIDIA.
@@ -310,7 +310,7 @@ internal static partial class UiTests
         Enable(false);await Idle();
         Check(panel.Writes.SequenceEqual([80,30,80,30,10]),"restaurar el nivel real tras un cambio externo");
         var prefs=Get<Preferences>("prefs");
-        var desktop=prefs.Profiles.Single(p=>p.Id!=loaded.Id);
+        var desktop=prefs.Profiles.Single(p=>p.Name.StartsWith("Original"));
         Check(desktop.PanelBrightness==60,"captura de Original al iniciar con solo WMI");
         prefs.DefaultId=desktop.Id;
         rule.RestoreDefault=true;
@@ -368,7 +368,7 @@ internal static partial class UiTests
         Call("Edit",loaded,null);
         foreach(int k in amd.Colors.Keys)Check(Color(ColorLevel.Name(k)).IsEnabled,"control de color "+k);
         foreach(int k in amd.Colors.Keys)Color(ColorLevel.Name(k)).Value=amd.Colors[k].Min;
-        Check(Color("Saturación").Maximum==100,"saturación AMD");
+        Check(Color("Saturación AMD").Maximum==100,"saturación AMD");
         Click("Guardar");await Idle();
         var saved=Files.Load<Preferences>(config).Profiles.Single(p=>p.Id==loaded.Id);
         Check(saved.Colors.Count==10 && saved.Conflict(amd)==null,"guardar diez controles");
@@ -379,10 +379,16 @@ internal static partial class UiTests
         Inject(nv);
         Check(saved.Conflict(nv)!=null,"bloquear ajustes AMD en NVIDIA");
         Call("Edit",new Profile{Name="NVIDIA",MonitorId=display.Id,DigitalVibrance=50},null);
-        Check(Color("Digital Vibrance").IsEnabled && Color("Gamma (×100)").IsEnabled,"NVAPI y SDR");
+        Check(Color("Saturación NVIDIA").IsEnabled && Color("Gamma (×100)").IsEnabled,"NVAPI y SDR");
+        Call("Navigate",0);
+        Inject(nv with {Vibrance=new(45,false,"Solo lectura")});
+        Call("Edit",new Profile{Name="NVIDIA",MonitorId=display.Id,DigitalVibrance=50},null);
+        win.UpdateLayout();
+        Check(!Controls<Slider>(win).Any(x=>AutomationProperties.GetName(x)=="Saturación NVIDIA")
+            && !Controls<Button>(win).Any(x=>x.Content is "Neutro · 50 %"),"NVIDIA de solo lectura");
         Inject(nv with {Monitor=display with {Gpu="Intel"},Vibrance=null});
         Call("Navigate",0);Call("Edit",loaded,null);
-        Check(Color("Calidez").IsEnabled && !Controls<Slider>(win).Any(x=>AutomationProperties.GetName(x)=="Digital Vibrance"),"salida híbrida");
+        Check(Color("Calidez").IsEnabled && !Controls<Slider>(win).Any(x=>AutomationProperties.GetName(x)=="Saturación NVIDIA"),"salida híbrida");
         Console.WriteLine("[SIMULADO] OK · Editor AMD, diez controles persistentes, NVIDIA y panel híbrido.");
         Call("Navigate",0);
         Inject(start);
@@ -422,6 +428,19 @@ internal static partial class UiTests
         Check(Get<string[]>("titles")[5]==(Lang.Spanish?"Actualizar":"Update"),"Update tab");
         if(!Lang.Spanish)
         {
+            Get<AutomationService>("automation").ReadBattery=()=>new(true,75,false);
+            var starter=new Preferences();
+            Check(Presets.AddTo(starter,demo with {Monitor=screen with {Sdr=true}},work,_=>false,false,false),
+                "starter profiles on a simulated laptop");
+            var library=prefs.Profiles;
+            prefs.Profiles=[work,..starter.Profiles];
+            win.Height=890;
+            Call("Navigate",0);
+            await Render(Path.Combine(data,"starters.png"));
+            Check(Controls<TextBlock>(win).Any(t=>t.Text=="Reading") && Controls<TextBlock>(win).Any(t=>t.Text=="Neutral"),
+                "English starter profiles");
+            prefs.Profiles=library;
+            win.Height=734;
             prefs.Rules=[
                 new AppRule{Exe="cs2.exe",ProfileId=prefs.Profiles[1].Id,RestoreDefault=true,Priority=10},
                 new AppRule{Exe="VALORANT-Win64-Shipping.exe",ProfileId=prefs.Profiles[2].Id,RestoreDefault=true,Priority=5}];
@@ -515,7 +534,7 @@ internal static partial class UiTests
         await ExternalScreens(data);
         Console.WriteLine("OK · Apariencia y desplazamiento");
     }
-    public static void Run(bool layouts=false,bool perf=false,bool updates=false)
+    public static void Run(bool layouts=false,bool perf=false,bool updates=false,bool rules=false)
     {
         if(perf)System.Windows.Media.RenderOptions.ProcessRenderMode=System.Windows.Interop.RenderMode.SoftwareOnly;
         var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
@@ -527,10 +546,11 @@ internal static partial class UiTests
                 var data=Path.GetFullPath(Path.Combine("diagnostics","ui-"+DateTime.Now.ToString("HHmmssfff")));
                 Directory.CreateDirectory(data);
                 if(updates){await UpdateChecks(data);return;}
+                if(rules){await QuitChecks(data);await BatteryRules(data);return;}
                 if(perf){await Perf(data);return;}
                 if(layouts){await Layouts(data);return;}
                 var bus=new Fake();
-                var display=new Display("LEN66AA-PRUEBA","LEN66AA","Y25-25","DisplayPort","1920 × 1080  ·  239,96 Hz","SIMULADO","TEST",true,"TEST");
+                var display=new Display("LEN66AA-PRUEBA","LEN66AA","Y25-25","DisplayPort","1920 × 1080  ·  239,96 Hz","SIMULADO","TEST",true,"TEST"){Gpu="NVIDIA"};
                 var screens=new List<Display>{display};
                 Shell Create()=>new(new MonitorService(_=>bus,bus),()=>screens.ToList(),data)
                     {WindowStartupLocation=WindowStartupLocation.Manual,Left=-12000,Top=-12000,ShowInTaskbar=false,ShowActivated=false};
@@ -539,6 +559,15 @@ internal static partial class UiTests
                 Check(Get<Snapshot>("snap").Vibrance?.Percent==50 && bus.GpuWrites==0,"lectura inicial de GPU sin escrituras");
                 Check(Get<Forms.NotifyIcon>("tray").Visible,"bandeja");
                 Check(Controls<TextBlock>(win).Any(t=>t.Text=="3 canales disponibles"),"aviso RGB listo en monitor externo");
+                var body=Get<StackPanel>("Body");
+                Check(win.UseLayoutRounding && win.FontFamily.Source=="Segoe UI" &&
+                    TextOptions.GetTextRenderingMode(body)==TextRenderingMode.ClearType &&
+                    TextOptions.GetTextFormattingMode(body)==TextFormattingMode.Display,"texto alineado a píxeles");
+                Get<Preferences>("prefs").Compact=true;
+                Call("Navigate",4);win.UpdateLayout();
+                Check(body.LayoutTransform.Value.IsIdentity && Controls<Border>(body).Any(b=>b.Margin.Bottom==7),
+                    "vista compacta sin escalar el texto");
+                Get<Preferences>("prefs").Compact=false;
                 for(int i=0;i<6;i++)
                 {
                     Call("Navigate",i);
@@ -550,10 +579,12 @@ internal static partial class UiTests
                     "la captura de un perfil nuevo muestra el valor actual sin seleccionarlo");
                 Check(!Controls<CheckBox>(win).Any(c=>c.Content as string is "Modo de juego" or "Temperatura de color") &&
                     Controls<Slider>(win).Single(c=>AutomationProperties.GetName(c)=="Ganancia roja").IsEnabled,"escritorio solo con RGB editable");
-                Check(!Get<Preferences>("prefs").Profiles.Single().Values.Keys.Any(k=>k is 20 or 249),"captura sin preajustes");
+                Check(!Get<Preferences>("prefs").Profiles.Any(p=>p.Values.Keys.Any(k=>k is 20 or 249)),"captura sin preajustes de hardware");
+                Check(Get<Preferences>("prefs").Profiles.Count==6 && bus.Written==0 && bus.GpuWrites==0,
+                    "cinco perfiles y el original sin escrituras");
                 var profile=new Profile{Name="Simulado",MonitorId=display.Id,Favorite=true,Values={{16,79},{249,1},{20,6}},Colors={{16,6500}}};
                 Call("SaveProfile",profile);await Idle();
-                Check(Get<Preferences>("prefs").Profiles.Count==2,"crear perfil y conservar original");
+                Check(Get<Preferences>("prefs").Profiles.Count==7,"crear perfil y conservar el original y los cinco perfiles iniciales");
                 win.WindowState=WindowState.Minimized;await Idle();Check(!win.IsVisible,"minimizar");
                 Call("Open");await Idle();Check(win.IsVisible,"restaurar bandeja");
                 win.Close();win=Create();win.Show();await Idle();
@@ -600,6 +631,14 @@ internal static partial class UiTests
                 liveGpu.slider.Value=82;
                 Controls<Slider>(win).Single(c=>AutomationProperties.GetName(c)=="Brillo").Value=31;
                 await WaitFor(()=>bus.Vibrance==82 && bus.Values[16]==31,"vista en vivo GPU y DDC");
+                var neutral=Controls<Button>(win).Single(x=>x.Content is "Neutro · 50 %");
+                Check(neutral.IsEnabled,"botón neutro de saturación NVIDIA");
+                neutral.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await WaitFor(()=>bus.Vibrance==50,"restablecer saturación NVIDIA en vivo");
+                Check(!neutral.IsEnabled && liveGpu.slider.Value==50 && liveGpu.include.IsChecked==true &&
+                    bus.Values[16]==31,"restablecer solo la saturación NVIDIA y conservarla seleccionada");
+                liveGpu.slider.Value=76;
+                await WaitFor(()=>bus.Vibrance==76,"reajustar después de volver a neutro");
                 liveGpu.include.IsChecked=false;
                 await WaitFor(()=>bus.Vibrance==50,"desmarcar la GPU restaura el porcentaje");
                 Call("Navigate",1);await Idle();
@@ -637,12 +676,15 @@ internal static partial class UiTests
                 Check(File.ReadAllLines(Path.Combine(data,"eventos.log")).All(line=>line.Contains("[SIMULADO]")),"registro de pruebas aislado");
                 Console.WriteLine("OK · WPF, seis páginas, edición, reapertura, bandeja, aplicación simulada, reglas, desconexión. "+data);
                 win.Close();
+                await BackAndTheme(data);
+                await QuitChecks(data);
                 await Notebook(data);
+                await BatteryRules(data);
             }
             catch(Exception ex){error=ex;}
             finally {app.Shutdown();}
         };
         app.Run();
-        if(error!=null)throw error;
+        if(error!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(error);
     }
 }

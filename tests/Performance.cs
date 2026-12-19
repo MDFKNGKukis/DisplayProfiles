@@ -69,7 +69,7 @@ internal static partial class UiTests
         win.Show();await Idle();
         var prefs=Get<Preferences>("prefs");
         prefs.Motion=false;
-        var original=prefs.Profiles.Single();
+        var original=prefs.Profiles.Single(p=>p.Name.StartsWith("Original"));
         original.Values.Remove(20);original.Values.Remove(249);
         while(prefs.Profiles.Count<12)prefs.Profiles.Add(original.Copy());
         var snapshot=Get<Snapshot>("snap");

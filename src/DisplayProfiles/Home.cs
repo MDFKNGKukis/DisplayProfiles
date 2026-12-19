@@ -119,7 +119,7 @@ public partial class Shell
         {
             if(snap.Panel?.Percent is >=0 and <=100)Metric(Lang.Tr("Brightness"),PanelValue(snap.Panel.Percent));
             else if(snap.Find(16)?.Value is uint brightness)Metric(Lang.Tr("Brightness"),brightness+(snap.Find(16)?.Max==100?" %":""));
-            if(snap.Vibrance?.Percent is >=0 and <=100)Metric(ColorName,VibranceValue(snap.Vibrance.Percent));
+            if(snap.Vibrance?.Percent is >=0 and <=100)Metric(Lang.Tr("Saturation"),VibranceValue(snap.Vibrance.Percent));
             if(snap.Colors.TryGetValue(16,out var temp))Metric(Lang.Tr("Temperature"),temp.Value+" K");
             else if(snap.Find(18)?.Value is uint contrast)Metric(Lang.Tr("Contrast"),contrast.ToString());
         }
@@ -132,7 +132,7 @@ public partial class Shell
         Grid.SetColumn(art,1);header.Children.Add(art);
         header.Children.Add(details);
         var print=Card(header,0);
-        print.Margin=new(0,0,0,18);
+        print.Margin=new(0,0,0,prefs.Compact?10:18);
         Add(print);
         ExternalRgb();
         if(target?.IsInternal==true && !CanCaptureProfile)Add(Hint(PanelStatus()));
@@ -144,8 +144,8 @@ public partial class Shell
         if(all.Count==0)
             Add(Card(Stack(Text(Lang.Tr("No profiles for this display yet"),15,White,true,6),
                 Text(Lang.Tr("Create one using your current settings or import a file from My profiles."),13,Muted))));
-        else Add(ProfileTable(all.Take(5)));
-        if(all.Count>5 || prefs.Profiles.Count>all.Count)
+        else Add(ProfileTable(all.Take(6)));
+        if(all.Count>6 || prefs.Profiles.Count>all.Count)
             Add(Actions(Btn(Lang.Tr("View all profiles"),()=>Navigate(1))));
     }
 
@@ -196,7 +196,7 @@ public partial class Shell
         var left=new DockPanel{Margin=new(0,0,10,0)};
         left.Children.Add(star);left.Children.Add(label);
         var row=Row(left,actions);
-        row.Margin=new(9,9,16,9);
+        row.Margin=prefs.Compact?new(9,4,16,4):new(9,9,16,9);
         return row;
     }
     string Summary(Profile p)
@@ -204,7 +204,11 @@ public partial class Shell
         if(target!=null)p=p.ForDisplay(target);
         var values=p.Values.OrderBy(x=>x.Key).Select(pair=>target==null?$"0x{pair.Key:X2}":
             Catalog.Label(target,pair.Key)+" "+Catalog.Option(target,pair.Key,pair.Value));
-        if(p.DigitalVibrance is int n)values=values.Prepend($"{ColorName} {n} %");
+        if(p.DigitalVibrance is int n)
+        {
+            string label=p.MonitorId==snap?.Monitor.Id?ColorName:Lang.Tr("GPU saturation");
+            values=values.Prepend($"{label} {n} %");
+        }
         if(p.PanelBrightness is int level)values=values.Prepend(Lang.Format($"Brightness {level}%"));
         return string.Join("    ·    ",values.Concat(p.Colors.Select(x=>x.Key==16?x.Value+" K":ColorLevel.Name(x.Key)+" "+x.Value)));
     }

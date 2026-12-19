@@ -47,6 +47,7 @@ internal static class ReleaseChecks
         Check(GitHubReleases.Repository("../repo")==null);
         Check(Package.ParseVersion("1.2.3-alpha")==null && Package.ParseVersion("2.0")==null);
         Check(GitHubReleases.ParseTag("v1.0")==new Version(1,0,0));
+        Check(GitHubReleases.ParseTag("v1.0.0")==new Version(1,0,0));
         Check(GitHubReleases.ParseTag("v1.0.1")>GitHubReleases.ParseTag("v1.0"));
         Check(GitHubReleases.ParseTag("v1.1")>GitHubReleases.ParseTag("v1.0.9"));
         Check(GitHubReleases.ParseTag("v1.00")==null && GitHubReleases.ParseTag("v1.0-beta")==null);

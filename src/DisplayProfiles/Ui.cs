@@ -11,6 +11,16 @@ namespace DisplayProfiles;
 
 internal static partial class Ui
 {
+    static readonly FontFamily BodyFont=new("Segoe UI");
+    public static void ApplyTypography(Window window)
+    {
+        window.FontFamily=BodyFont;
+        window.UseLayoutRounding=true;
+        window.SnapsToDevicePixels=true;
+        TextOptions.SetTextFormattingMode(window,TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(window,TextRenderingMode.ClearType);
+        TextOptions.SetTextHintingMode(window,TextHintingMode.Fixed);
+    }
     public const string Muted="Muted", Accent="Accent", Green="Good", Yellow="Warning", White="Ink";
     static readonly Dictionary<string,SolidColorBrush> colors=[];
     public static SolidColorBrush Paint(string hex)
@@ -26,7 +36,8 @@ internal static partial class Ui
         return brush;
     }
     public static TextBlock Text(string text,double size=14,string color=White,bool strong=false,double after=0)
-        =>new(){Text=text,Foreground=Paint(color),FontSize=size,FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
+        =>new(){Text=text,Foreground=Paint(color),FontSize=Math.Max(13,Math.Round(size,MidpointRounding.AwayFromZero)),
+            FontWeight=strong?FontWeights.SemiBold:FontWeights.Normal,
             TextWrapping=TextWrapping.Wrap,VerticalAlignment=VerticalAlignment.Center,Margin=new(0,0,0,after)};
     public static TextBlock Glyph(string code,string color=Accent,double size=17)
     {
@@ -57,9 +68,6 @@ internal static partial class Ui
         DockPanel.SetDock(right,Dock.Right);d.Children.Add(right);d.Children.Add(left);
         return d;
     }
-    public static Border Card(UIElement child,int padding=18)=>new()
-    {Background=Paint("Surface"),BorderBrush=Paint("Edge"),BorderThickness=new(1),
-        CornerRadius=new(8),Margin=new(0,0,0,12),Padding=new(padding),Child=child};
     public static Button Btn(string name,Action click,bool primary=false,string? icon=null)
     {
         var b=new Button{Content=name,VerticalAlignment=VerticalAlignment.Center};
@@ -90,6 +98,18 @@ internal static partial class Ui
     public static void Reveal(UIElement element,bool motion)
     {
         if(motion && SystemParameters.ClientAreaAnimation)
-            element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.55,1,TimeSpan.FromMilliseconds(160)));
+            element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(.55,1,TimeSpan.FromMilliseconds(160))
+                {FillBehavior=FillBehavior.Stop});
+    }
+}
+
+public partial class Shell
+{
+    // Keep type and controls at their native DPI. Only space between elements changes.
+    Border Card(UIElement child,int padding=18)
+    {
+        int inset=prefs.Compact?Math.Max(0,padding-5):padding;
+        return new Border{Background=Ui.Paint("Surface"),BorderBrush=Ui.Paint("Edge"),BorderThickness=new(1),
+            CornerRadius=new(8),Margin=new(0,0,0,prefs.Compact?7:12),Padding=new(inset),Child=child};
     }
 }

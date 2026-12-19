@@ -5,13 +5,21 @@ Keep the runtime, updater and licenses together. No separate .NET installation i
 
 Set up your first game
 
-1. Choose your display. Create a Desktop or Multimedia profile with the settings you want after playing.
-2. Create a second profile for the game. Use live preview, then Save.
+1. Choose your display. Try FPS, MOBA, Multimedia, Reading and Neutral, or create a profile of your own.
+2. Edit a game profile and select Save. The back arrow discards unsaved changes and returns to the previous tab.
 3. Open Rules & shortcuts and choose your Desktop or Multimedia profile as Default profile.
 4. Add a rule for the game's own .exe. Choose its profile, While running and Default profile on exit.
-5. Enable rules. Leave Display Profiles running in the system tray.
+5. Keep Display Profiles running in the system tray. Rules are enabled by default on first use.
 
-Once the last matching game closes, the app returns to your chosen default.
+When the last game closes, a matching battery rule takes over. If no rule matches,
+the last rule restores your chosen default or previous settings.
+
+On a laptop, use Rules & shortcuts > Battery > Add battery rule to choose a profile
+and a range such as 0–20%. Both endpoints count. Only when unplugged is on by default.
+Minimize to keep automation active. Restore the exit reminder in Preferences > Ask before quitting.
+
+Check NVIDIA saturation in the profile editor to adjust Digital Vibrance.
+Neutral returns the slider to 50%. Existing profiles keep their saved values.
 Available controls depend on your display, connection and driver.
 Windows display language determines whether the app opens in English or Spanish.
 Other display languages use English.

@@ -20,15 +20,15 @@ public partial class Shell
     readonly Dictionary<int,int> ruleColors=new();
     int? ruleVibrance, rulePanel;
     readonly HashSet<byte> ruleCodes = [];
-    bool restoreDefault;
+    bool restoreDefault, lastBattery;
     static readonly string[] shortcutActions = ["profile", "next", "previous", "default"];
     static readonly string[] shortcutLabels = [Lang.Tr("Apply a profile"), Lang.Tr("Next profile"), Lang.Tr("Previous profile"), Lang.Tr("Default profile")];
 
     Profile? ByProfileId(string id) => prefs.Profiles.FirstOrDefault(p => p.Id == id);
     void LogRules()
     {
-        string state = !prefs.Auto || prefs.Rules.Count == 0 ? Lang.Tr("off") :
-            RulesReady ? Lang.Tr("on") : Lang.Tr("waiting for display");
+        string state = !prefs.Auto ? Lang.Tr("off") :
+            prefs.Rules.Count == 0 || RulesReady ? Lang.Tr("on") : Lang.Tr("waiting for display");
         Program.Log(Lang.Format($"Rules {state} · {prefs.Rules.Count} configured."), dataRoot);
     }
 
@@ -59,7 +59,39 @@ public partial class Shell
         ruleColors.Clear();
         ruleVibrance = rulePanel = null;
         ruleCodes.Clear();
-        restoreDefault = false;
+        restoreDefault = lastBattery = false;
+    }
+
+    // A battery rule can take over directly from a game or from another range.
+    // Restore only controls the outgoing rules touched and the new profile omits.
+    // Never add those transient values to the user's saved profile.
+    Profile RestoreOmitted(Profile? desired, Snapshot baseline, bool handoff)
+    {
+        var fallback = restoreDefault ? ByProfileId(prefs.DefaultId) : previousProfile;
+        var result = new Profile {
+            Id = desired?.Id ?? Guid.NewGuid().ToString("N"),
+            Name = desired?.Name ?? Lang.Tr("Previous settings"),
+            MonitorId = desired?.MonitorId ?? baseline.Monitor.Id,
+            Values = new(desired?.Values ?? []), Colors = new(desired?.Colors ?? []),
+            DigitalVibrance = desired?.DigitalVibrance, PanelBrightness = desired?.PanelBrightness,
+            Favorite = desired?.Favorite ?? false
+        };
+        foreach (byte code in ruleCodes)
+        {
+            if (code == 0x10 && result.PanelBrightness.HasValue) continue;
+            if (fallback != null && fallback.Values.TryGetValue(code, out uint level)) result.Values.TryAdd(code, level);
+            else if (baseline.Find(code)?.Value is uint n) result.Values.TryAdd(code, n);
+        }
+        foreach (var (key, value) in ruleColors)
+            result.Colors.TryAdd(key, fallback?.Colors.GetValueOrDefault(key, value) ?? value);
+        if (ruleVibrance.HasValue) result.DigitalVibrance ??= fallback?.DigitalVibrance ?? ruleVibrance;
+        if (rulePanel.HasValue && !result.Values.ContainsKey(0x10))
+        {
+            // A change via the brightness keys can be newer than the selected profile.
+            if (!handoff && !restoreDefault) result.PanelBrightness = rulePanel;
+            else result.PanelBrightness ??= restoreDefault ? fallback?.PanelBrightness ?? rulePanel : rulePanel;
+        }
+        return result;
     }
 
     void RuleChanged(AppRule? winner)
@@ -91,10 +123,10 @@ public partial class Shell
         if (winner != null)
         {
             var profile = ByProfileId(winner.ProfileId);
-            Program.Log(Lang.Format($"Rule detected · {winner.Exe} → {profile?.Name ?? Lang.Tr("no profile")}"), dataRoot);
+            Program.Log(Lang.Format($"Rule detected · {winner.TriggerName} → {profile?.Name ?? Lang.Tr("no profile")}"), dataRoot);
             if (profile == null || !Usable(profile))
             {
-                Warn(Lang.Format($"Rule skipped for {winner.Exe}. The profile is unavailable on this display."));
+                Warn(Lang.Format($"Rule skipped for {winner.TriggerName}. The profile is unavailable on this display."));
                 return;
             }
             if (beforeRules == null)
@@ -102,11 +134,21 @@ public partial class Shell
                 beforeRules = snap;
                 previousProfile = active == null ? null : ByProfileId(active.Id);
             }
+            else if (lastBattery || winner.Battery != null)
+            {
+                profile = RestoreOmitted(profile, beforeRules, true);
+                if (!Usable(profile))
+                {
+                    Warn(Lang.Tr("Could not restore the profile. Check your default and display compatibility."));
+                    return;
+                }
+            }
             var effective=profile.ForDisplay(snap.Monitor);
             foreach(int key in effective.Colors.Keys)
                 if(snap.Colors.TryGetValue(key,out var reading))ruleColors.TryAdd(key,reading.Value);
             ruleCodes.UnionWith(effective.Values.Keys);
             restoreDefault = winner.RestoreDefault;
+            lastBattery = winner.Battery != null;
             lastAutomatic = profile;
             Apply(profile);
             return;
@@ -115,39 +157,7 @@ public partial class Shell
         if (beforeRules == null) return;
         Profile? restore = restoreDefault ? ByProfileId(prefs.DefaultId) : previousProfile;
         bool fromSnapshot = !restoreDefault && previousProfile == null;
-        // A default or previous profile can omit DDC controls changed by a game.
-        // Fill only missing settings from the pre-game snapshot, never edit a saved profile.
-        if (ruleCodes.Count > 0 && (restore != null || fromSnapshot))
-        {
-            Dictionary<byte, uint> values = new(restore?.Values ?? []);
-            foreach (byte code in ruleCodes)
-                if (beforeRules.Find(code)?.Value is uint n) values.TryAdd(code, n);
-            if (values.Count > (restore?.Values.Count ?? 0))
-            {
-                restore = new Profile
-                {
-                    Id = restore?.Id ?? Guid.NewGuid().ToString("N"),
-                    Name = restore?.Name ?? Lang.Tr("Previous settings"),
-                    MonitorId = restore?.MonitorId ?? beforeRules.Monitor.Id,
-                    Values = values, Colors = new(restore?.Colors ?? []),
-                    DigitalVibrance = restore?.DigitalVibrance, PanelBrightness = restore?.PanelBrightness
-                };
-            }
-        }
-        // An explicit desktop value takes priority. A legacy profile remains unchanged on disk.
-        if ((ruleColors.Count>0 || ruleVibrance.HasValue || rulePanel.HasValue) && (restore != null || fromSnapshot))
-        {
-            restore = new Profile
-            {
-                Id = restore?.Id ?? Guid.NewGuid().ToString("N"), Name = restore?.Name ?? Lang.Tr("Previous settings"),
-                MonitorId = restore?.MonitorId ?? beforeRules.Monitor.Id,
-                Colors=new(restore?.Colors??[]),
-                Values = restore == null ? [] : new(restore.Values),
-                DigitalVibrance = restore?.DigitalVibrance ?? ruleVibrance,
-                PanelBrightness = restoreDefault ? restore?.PanelBrightness ?? rulePanel : rulePanel ?? restore?.PanelBrightness
-            };
-        }
-        if(restore!=null)foreach(var pair in ruleColors)restore.Colors.TryAdd(pair.Key,pair.Value);
+        if (restore != null || fromSnapshot) restore = RestoreOmitted(restore, beforeRules, false);
         if (MissingRuleReading(restore))
         {
             pendingRule = true;
@@ -167,7 +177,6 @@ public partial class Shell
 
     string? ChangeRules(bool enabled, List<AppRule> rules)
     {
-        enabled &= rules.Count != 0;
         if (enabled && rules.Any(r => r.RestoreDefault && ByProfileId(prefs.DefaultId)?.MonitorId != ByProfileId(r.ProfileId)?.MonitorId))
             return Lang.Tr("Choose a default profile for the same display as the rule.");
         if (automation.SetRules(enabled, rules) is string problem) return problem;
@@ -201,12 +210,14 @@ public partial class Shell
 
     void AutomationPage()
     {
+        bool notebook = automation.ReadBattery().Notebook;
+        bool hasGames = prefs.Rules.Any(r => r.Battery == null);
+        bool hasRules = hasGames || notebook && prefs.Rules.Count != 0;
         var toggle = Check(Lang.Tr("Enable rules"), prefs.Auto, enabled =>
         {
             if (ChangeRules(enabled, prefs.Rules) is string problem) Warn(problem);
             Draw();
         });
-        toggle.IsEnabled = prefs.Rules.Count != 0;
         var all = prefs.Profiles;
         string[] options = [Lang.Tr("No default"), .. all.Select(p => p.Name + (p.MonitorId == prefs.Monitor ? "" : Lang.Tr(" · different display")))];
         var preset = Choose(options, 236, all.FindIndex(p => p.Id == prefs.DefaultId) + 1);
@@ -226,16 +237,18 @@ public partial class Shell
             }
             Draw();
         };
-        string state = prefs.Rules.Count == 0 ? Lang.Tr("Automatic switching") :
-            !prefs.Auto ? Lang.Tr("Rules disabled") :
-            !RulesReady ? Lang.Tr("Waiting for display") : Lang.Tr("Rules enabled");
-        string hint = prefs.Rules.Count == 0 ? Lang.Tr("Add a game rule and enable automatic switching.") :
+        bool ready = !hasRules || RulesReady;
+        string state = !prefs.Auto ? Lang.Tr("Rules disabled") :
+            !ready ? Lang.Tr("Waiting for display") : Lang.Tr("Rules enabled");
+        string hint = !hasRules ? (notebook ? Lang.Tr("Add a rule for a game or a battery level.") :
+            Lang.Tr("Add a game rule to choose which profile to apply.")) :
             !prefs.Auto ? Lang.Tr("Rules saved. Select “Enable rules” to use them.") :
             !RulesReady ? Lang.Tr("Detection will resume once the display and its controls are confirmed.") :
-            automation.Detected is AppRule detected ? Lang.Format($"Detected · {detected.Exe}") :
+            automation.Detected is AppRule detected ? Lang.Format($"Detected · {detected.TriggerName}") :
+            notebook && prefs.Rules.Any(r => r.Battery != null) ? Lang.Tr("Waiting for a matching rule. Two consecutive detections are required.") :
             Lang.Tr("Waiting for a game. Two consecutive detections are required.");
         Add(Card(Stack(
-            Row(Stack(Text(state, 16, prefs.Rules.Count == 0 ? White : prefs.Auto && RulesReady ? Green : Yellow, true, 4),
+            Row(Stack(Text(state, 16, prefs.Auto && ready ? Green : Yellow, true, 4),
                 Text(hint, 13, Muted, false, 16)), toggle),
             Row(Text(Lang.Tr("Default profile"), 14, White, true), preset))));
 
@@ -246,25 +259,43 @@ public partial class Shell
         addRule.IsEnabled = available;
         Add(Row(Subtitle(Lang.Tr("Games & apps")), addRule),
             Hint(Lang.Tr("Highest priority wins. The foreground window breaks a tie.")));
-        if (prefs.Rules.Count == 0)
+        if (!hasGames)
             Add(Card(Row(Text(Lang.Tr("Choose the game's executable, its profile and what to restore on exit."), 13, Muted),
                 Glyph("\uE7FC", Muted, 20)), 16));
-        foreach (var (rule, index) in prefs.Rules.Select((r, i) => (r, i)))
+        void ListRules(bool battery)
         {
-            var profile = ByProfileId(rule.ProfileId);
-            string trigger = rule.ForegroundOnly ? Lang.Tr("Foreground") : Lang.Tr("Running");
-            string restore = rule.RestoreDefault ? Lang.Format($"Return to {ByProfileId(prefs.DefaultId)?.Name ?? Lang.Tr("default")}") : Lang.Tr("Previous state");
-            var details = Stack(Text(rule.Exe, 14, White, true, 3),
-                Text(profile?.Name ?? Lang.Tr("Deleted profile"), 13, profile != null && Usable(profile) ? Accent : Yellow, true, 3),
-                Text(Lang.Format($"{trigger}  ·  Priority {rule.Priority}  ·  {restore}"), 12, Muted));
-            Add(Card(Row(details, Actions(Btn(Lang.Tr("Edit"), () => EditAppRule(index)), Btn(Lang.Tr("Remove"), () =>
+            foreach (var (rule, index) in prefs.Rules.Select((r, i) => (r, i)))
             {
-                if (!ConfirmAutomation(Lang.Format($"Remove the rule for {rule.Exe}?"))) return;
-                var list = prefs.Rules.ToList();
-                list.RemoveAt(index);
-                if (ChangeRules(prefs.Auto, list) is string problem) Warn(problem);
-                Draw();
-            }))), 14));
+                if ((rule.Battery != null) != battery) continue;
+                var profile = ByProfileId(rule.ProfileId);
+                if (battery && profile?.MonitorId != prefs.Monitor) continue;
+                string trigger = rule.ForegroundOnly ? Lang.Tr("Foreground") : Lang.Tr("Running");
+                string restore = rule.RestoreDefault ? Lang.Format($"Return to {ByProfileId(prefs.DefaultId)?.Name ?? Lang.Tr("default")}") : Lang.Tr("Previous state");
+                string detail = rule.Battery is { } range
+                    ? (range.UnpluggedOnly ? Lang.Tr("On battery only") : Lang.Tr("Plugged in or on battery")) + "  ·  " + restore
+                    : Lang.Format($"{trigger}  ·  Priority {rule.Priority}  ·  {restore}");
+                var details = Stack(Text(rule.TriggerName, 14, White, true, 3),
+                    Text(profile?.Name ?? Lang.Tr("Deleted profile"), 13, profile != null && Usable(profile) ? Accent : Yellow, true, 3),
+                    Text(detail, 12, Muted));
+                void EditRule() { if (battery) EditBatteryRule(index); else EditAppRule(index); }
+                Add(Card(Row(details, Actions(Btn(Lang.Tr("Edit"), EditRule), Btn(Lang.Tr("Remove"), () =>
+                {
+                    if (!ConfirmAutomation(Lang.Format($"Remove the rule for {rule.TriggerName}?"))) return;
+                    var list = prefs.Rules.ToList();
+                    list.RemoveAt(index);
+                    if (ChangeRules(prefs.Auto, list) is string problem) Warn(problem);
+                    Draw();
+                }))), 14));
+            }
+        }
+        ListRules(false);
+        if (notebook)
+        {
+            var battery = Btn(Lang.Tr("Add battery rule"), () => EditBatteryRule(-1), false, "\uE710");
+            battery.IsEnabled = available;
+            Add(Row(Subtitle(Lang.Tr("Battery")), battery),
+                Hint(Lang.Tr("Choose a profile for each battery range on this display. Games and apps take priority.")));
+            ListRules(true);
         }
         var addKey = Btn(Lang.Tr("Add shortcut"), () => EditShortcut(-1), false, "\uE765");
         addKey.IsEnabled = available;
@@ -350,6 +381,46 @@ public partial class Shell
         });
     }
 
+    void EditBatteryRule(int index)
+    {
+        var rule = index < 0 ? null : prefs.Rules[index];
+        var range = rule?.Battery ?? new BatteryRange(0, 20);
+        var start = Field(range.Minimum.ToString(), 190, 10);
+        var end = Field(range.Maximum.ToString(), 190, 10);
+        var unplugged = Check(Lang.Tr("Only when unplugged"), range.UnpluggedOnly);
+        var profile = RuleProfiles(rule?.ProfileId);
+        var restore = Choose(new[] { Lang.Tr("Previous profile or settings"), Lang.Tr("Default profile") }, 410, rule?.RestoreDefault == true ? 1 : 0);
+        var body = Stack(
+            Hint(Lang.Tr("Both limits are included. Use separate ranges, such as 0–20% and 21–50%.")),
+            Row(AutoField(Lang.Tr("From (%)"), start), AutoField(Lang.Tr("To (%)"), end)),
+            unplugged, Hint(Lang.Tr("Clear this to keep the rule active while plugged in.")),
+            AutoField(Lang.Tr("Profile"), profile), AutoField(Lang.Tr("When all rules stop matching"), restore));
+        var enableNow = Check(Lang.Tr("Enable rules on save"), false);
+        if (!prefs.Auto)
+        {
+            body.Children.Add(Text(Lang.Tr("Rules are disabled."), 13, Yellow, true, 3));
+            body.Children.Add(enableNow);
+        }
+        AutomationDialog(rule == null ? Lang.Tr("Add battery rule") : Lang.Tr("Edit battery rule"), body, start, () =>
+        {
+            if (profile.SelectedItem is not Profile p || p.MonitorId != prefs.Monitor)
+                return Lang.Tr("Select a profile for the rule.");
+            if (!int.TryParse(start.Text, out int min) || !int.TryParse(end.Text, out int max)
+                || min < 0 || max > 100 || min > max)
+                return Lang.Tr("Use a battery range from 0 to 100%, with the lower value first.");
+            var interval = new BatteryRange(min, max, unplugged.IsChecked == true);
+            if (prefs.Rules.Where((_, i) => i != index).Any(r => r.Battery is { } other &&
+                interval.Overlaps(other) && ByProfileId(r.ProfileId)?.MonitorId == p.MonitorId))
+                return Lang.Tr("Another rule for this display already covers part of that range.");
+            var update = new AppRule { ProfileId = p.Id, Battery = interval, RestoreDefault = restore.SelectedIndex == 1 };
+            if (update.RestoreDefault && ByProfileId(prefs.DefaultId)?.MonitorId != p.MonitorId)
+                return Lang.Tr("Choose a default profile for the same display in Rules & shortcuts first.");
+            var list = prefs.Rules.ToList();
+            if (index < 0) list.Add(update); else list[index] = update;
+            return ChangeRules(prefs.Auto || enableNow.IsChecked == true, list);
+        });
+    }
+
     void EditShortcut(int index)
     {
         HotkeyBinding? key = index < 0 ? null : prefs.Keys[index];
@@ -394,9 +465,10 @@ public partial class Shell
         {
             Owner = this, Title = title, Icon = Icon, WindowStartupLocation = WindowStartupLocation.CenterOwner,
             ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, Width = 486, SizeToContent = SizeToContent.Height,
-            FontFamily = FontFamily, FontSize = 14, Background = Paint("Sidebar"), Foreground = Paint(White),
+            FontSize = 14, Background = Paint("Sidebar"), Foreground = Paint(White),
             MaxHeight = Math.Max(300, SystemParameters.WorkArea.Height - 40)
         };
+        ApplyTypography(dialog);
         dialog.Resources.MergedDictionaries.Add(Resources);
         dialog.SourceInitialized += (_, _) =>
         {
@@ -435,7 +507,7 @@ public partial class Shell
             check.MinWidth = 55;
             AutomationProperties.SetName(check, title);
             var row = Row(Stack(Text(title, 14, White, true, 4), Text(help, 13, Muted)), check);
-            row.Margin = new Thickness(0, 8, 0, 10);
+            row.Margin = prefs.Compact ? new Thickness(0, 4, 0, 6) : new Thickness(0, 8, 0, 10);
             return row;
         }
         void Persist(bool next, Action<bool> assign)
@@ -455,6 +527,8 @@ public partial class Shell
                 }),
                 Option(Lang.Tr("Minimize to tray"), Lang.Tr("Double-click the tray icon to open the app."), prefs.Tray,
                     next => Persist(next, value => prefs.Tray = value)),
+                Option(Lang.Tr("Ask before quitting"), Lang.Tr("Show the option to minimize and keep rules and shortcuts active."), !prefs.SkipExitWarning,
+                    next => Persist(next, value => prefs.SkipExitWarning = !value)),
                 Option(Lang.Tr("Notifications"), Lang.Tr("Show profile changes and issues while the window is hidden."), prefs.Notifications,
                     next => Persist(next, value => prefs.Notifications = value)))),
             Subtitle(Lang.Tr("Layout & motion")),
@@ -466,10 +540,5 @@ public partial class Shell
                 Option(Lang.Tr("Animations"), Lang.Tr("Animate navigation when Windows allows motion."), prefs.Motion,
                     next => Persist(next, value => prefs.Motion = value)))));
 
-        Add(
-            Subtitle(Lang.Tr("Application")),
-            Card(Row(Stack(Text("Display Profiles", 15, White, true, 4),
-                Text(Lang.Tr("Quitting stops rules and releases global shortcuts."), 13, Muted)),
-                Btn(Lang.Tr("Quit Display Profiles"), Close, false, "\uE7E8"))));
     }
 }

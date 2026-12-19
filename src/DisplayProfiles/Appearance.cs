@@ -13,6 +13,8 @@ namespace DisplayProfiles;
 
 internal static partial class Ui
 {
+    // Keep the persisted indices of the existing themes stable.
+    internal const int DefaultThemeIndex=3; // OLED with its native green accent.
     internal record Theme(string Name,string Base,string Rail,string Surface,string Field,string Raised,
         string Edge,string Track,string Ink,string Muted,string Highlight,string Success,string Warning);
     internal static readonly Theme[] Themes=[
@@ -46,7 +48,7 @@ public partial class Shell
 
     bool ApplyTheme()
     {
-        prefs.ThemeIndex=Math.Clamp(prefs.ThemeIndex,0,Themes.Length-1);
+        if(prefs.ThemeIndex<0 || prefs.ThemeIndex>=Themes.Length)prefs.ThemeIndex=DefaultThemeIndex;
         if(!IsHex(prefs.CustomBackground))prefs.CustomBackground=null;
         if(prefs.AccentIndex<0 || prefs.AccentIndex>Accents.Length &&
            (prefs.AccentIndex!=Accents.Length+1 || !IsHex(prefs.CustomAccent)))

@@ -81,9 +81,9 @@ public partial class Shell
         if(snap!=null && ShowVibrance)
         {
             bool writable=VibranceReady && !VibranceBlocked();
-            Add(Card(Stack(Row(Text(VendorName+" "+ColorName,15,White,true,4),
+            Add(Card(Stack(Row(Text(ColorName,15,White,true,4),
                 Text(VibranceValue(snap.Vibrance?.Percent),15,writable?Green:Muted,true)),
-                Text((writable?VendorName+Lang.Tr(" · Control available. "):"")+VibranceStatus(),12,Muted))));
+                Text(VibranceStatus(),13,writable?Muted:Yellow))));
         }
         bool showComparison=!target.IsInternal || Ready || compareA!=null;
         if(showComparison)Add(Subtitle(Lang.Tr("Guided monitor menu comparison")));

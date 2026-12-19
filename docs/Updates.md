@@ -10,7 +10,7 @@ The **Update** button uses your accent color when a newer stable release exists,
 
 Public installations check GitHub anonymously. Private review machines can use an existing local GitHub CLI session for the embedded repository. This requires a separate per-user opt-in outside the portable folder. The optional directory setting points GitHub CLI at its own configuration. Display Profiles never reads the credentials. To disable private checks, remove the local opt-in file `%LOCALAPPDATA%\DisplayProfiles-Publisher\private-updates.txt` and restart the app. Other private reviewers can download the portable ZIP while signed in to GitHub. Drafts and prereleases are excluded.
 
-**Test builds** may have version numbers above 1.0. Switch to the official series using the full ZIP once. The updater rejects downgrades and repeated versions.
+**The first public release** uses the tag `v1.0.0` and displays **1.0**. The older `v1.0` and `v1.1` tags refer to private test builds. Switch to the public series using the full ZIP once. The updater rejects downgrades and repeated versions. Use three-component tags for future public releases to keep them distinct from test builds.
 
 ### What changes on disk
 
@@ -20,13 +20,13 @@ Profiles and rules live separately in `%LOCALAPPDATA%\DisplayProfiles`. Close th
 
 ## Preparing the next release
 
-`Directory.Build.props` is the version source. The same value feeds the app, updater, signed manifest and ZIP names. A zero patch component is hidden in the UI and release tag. The app also accepts three-component stable tags.
+`Directory.Build.props` is the version source. The app hides a zero patch number in its interface. GitHub tags, signed manifests and ZIP names use all three components.
 
 | Change from 1.0 | PowerShell command | GitHub tag | Signed version |
 | --- | --- | --- | --- |
 | Bug fix | `.\scripts\Next-Version.ps1` | `v1.0.1` | `1.0.1` |
-| New features | `.\scripts\Next-Version.ps1 -Part Minor` | `v1.1` | `1.1.0` |
-| Major release | `.\scripts\Next-Version.ps1 -Part Major` | `v2.0` | `2.0.0` |
+| New features | `.\scripts\Next-Version.ps1 -Part Minor` | `v1.1.0` | `1.1.0` |
+| Major release | `.\scripts\Next-Version.ps1 -Part Major` | `v2.0.0` | `2.0.0` |
 
 1. Run one version command once. Add `-WhatIf` to preview it. Update `CHANGELOG.md` in English and commit the changes.
 2. On the signing computer, run `.\scripts\Build.ps1 -SignUpdate`. The build script runs tests and prepares files in the folder named after the tag under `dist`. The normal build works without a private key.

@@ -138,7 +138,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'docs/Support.md') -Destination $output -Force
     if($SignUpdate){
         $version=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $output 'DisplayProfiles.dll')).Version
-        $ver=if($version.Build -eq 0){$version.ToString(2)}else{$version.ToString(3)}
+        $ver=$version.ToString(3)
         foreach($name in 'Core.dll','DisplayProfiles.Updater.dll'){
             $component=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $output $name))
             if($component.Version -ne $version){throw "Version mismatch in $name"}

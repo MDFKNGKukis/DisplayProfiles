@@ -6,6 +6,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
@@ -21,6 +22,9 @@ public sealed record AppRule
     public bool ForegroundOnly { get; set; }
     public int Priority { get; set; }
     public bool RestoreDefault { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public BatteryRange? Battery { get; set; }
+    [JsonIgnore] public string TriggerName => Battery?.Label ?? Exe;
 }
 
 public sealed record HotkeyBinding
@@ -43,6 +47,7 @@ public sealed class RuleFilter
         (int Priority,bool Foreground,bool Only) rank=default;
         foreach(var rule in rules)
         {
+            if(rule.Battery != null)continue;
             bool focused=string.Equals(rule.Exe,foreground,StringComparison.OrdinalIgnoreCase);
             if(rule.ForegroundOnly ? !focused : !running.Contains(rule.Exe))continue;
             var next=(rule.Priority,focused,rule.ForegroundOnly);
@@ -83,11 +88,15 @@ public sealed class AutomationService : IDisposable
     private readonly DispatcherTimer _timer;
     private readonly bool _sessionNotifications;
     private AppRule[] _rules = [];
+    private bool _batteryRules;
+    internal Func<BatteryStatus> ReadBattery { get; set; } = BatteryStatus.Read;
+    internal Func<string, bool> OnSelectedDisplay { get; init; } = _ => true;
     private HashSet<string> _wanted=new(StringComparer.OrdinalIgnoreCase);
-    private bool _enabled, _paused, _sleeping, _locked, _sampling, _disposed, _displayPending;
+    private bool _hasEnabledRules, _paused, _sleeping, _locked, _sampling, _disposed, _displayPending;
     private int _generation;
     private string? _lastError;
     private bool Paused => _paused || _sleeping || _locked || _displayPending;
+    internal bool IsPolling => _timer.IsEnabled;
     public AppRule? Detected => _filter.Active;
     private int _nextId;
     private readonly record struct Chord(uint Mods, uint Vk);
@@ -123,18 +132,26 @@ public sealed class AutomationService : IDisposable
         foreach (var r in rules)
         {
             string exe = r?.Exe?.Trim() ?? "";
-            if (r is null || exe.Length is <= 4 or >= 260 || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            if (r?.Battery is { } range)
+            {
+                if (!range.Valid || exe.Length != 0 || r.ForegroundOnly)
+                    return Lang.Tr("Use a battery range from 0 to 100%, with the lower value first.");
+            }
+            else if (r is null || exe.Length is <= 4 or >= 260 || !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
                 || exe.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
                 return Lang.Tr("Enter the executable name with the .exe extension, without paths or wildcards.");
             if (string.IsNullOrWhiteSpace(r.ProfileId)) return Lang.Tr("Select a profile for the rule.");
             proposed.Add(r with { Exe = exe });
         }
-        if (_enabled == (enabled && proposed.Count > 0) && _rules.SequenceEqual(proposed)) return null;
+        // The preference stays on even with an empty list. No work is scheduled until the first rule.
+        bool hasEnabledRules = enabled && proposed.Count != 0;
+        if (_hasEnabledRules == hasEnabledRules && _rules.SequenceEqual(proposed)) return null;
         _rules = proposed.ToArray();
-        _wanted = _rules.Select(r=>r.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        _enabled = enabled && _rules.Length != 0;
+        _batteryRules = _rules.Any(r => r.Battery != null);
+        _wanted = _rules.Where(r => r.Battery == null).Select(r=>r.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _hasEnabledRules = hasEnabledRules;
         Refresh();
-        if (!_enabled && _filter.Active is not null)
+        if (!_hasEnabledRules && _filter.Active is not null)
         {
             _filter.Clear();
             if (!Paused) _ruleChanged(null);
@@ -160,20 +177,23 @@ public sealed class AutomationService : IDisposable
         ++_generation;
         _filter.ForgetPending();
         _timer.Stop();
-        if (_enabled && !Paused) _timer.Start();
+        if (_hasEnabledRules && !Paused) _timer.Start();
     }
 
     private async void Sample(object? sender, EventArgs args)
     {
-        if (_sampling || !_enabled || Paused || _disposed) return;
+        if (_sampling || !_hasEnabledRules || Paused || _disposed) return;
         _sampling = true;
         var generation = _generation;
         var rules = _rules;
         var wanted = _wanted;
         try
         {
-            var winner = await Task.Run(() => ProcessSample.Read(rules,wanted));
+            // A battery-only setup needs no process snapshot. Game rules always take priority.
+            var winner = wanted.Count == 0 ? null : await Task.Run(() => ProcessSample.Read(rules,wanted));
             if (_disposed || generation != _generation) return;
+            if (_batteryRules && (winner == null || !OnSelectedDisplay(winner.ProfileId)))
+                winner = ReadBattery().Select(rules, _filter.Active, OnSelectedDisplay);
             _lastError = null;
             if (_filter.Observe(winner))
                 _ruleChanged(winner is null ? null : winner with { });

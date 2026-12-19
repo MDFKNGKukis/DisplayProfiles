@@ -115,7 +115,7 @@ public partial class Shell
             UpdateStatus(Lang.Tr("Downloading and verifying the signature…"));
             byte[] bytes=await releases.Download(release!,Package.Runtime(root),token.Token);
             token.Token.ThrowIfCancellationRequested();
-            if(closed || page!=UpdatePage || editing || busy || suspended || lastAutomatic!=null || compareA!=null || !IsVisible){
+            if(closed || exitPending || page!=UpdatePage || editing || busy || suspended || lastAutomatic!=null || compareA!=null || !IsVisible){
                 UpdateStatus(Lang.Tr("Restart canceled. You can try again here."),Yellow);return;
             }
             string path=Path.Combine(root,Package.Staged);
@@ -125,7 +125,7 @@ public partial class Shell
             using var installer=Process.Start(new ProcessStartInfo(helper){UseShellExecute=false,WorkingDirectory=root,
                 ArgumentList={"--install",Environment.ProcessId.ToString(),release!.Version.ToString(3)}});
             if(installer==null)throw new IOException(Lang.Tr("Could not start the updater."));
-            Close();
+            CloseConfirmed();
         }
         catch(OperationCanceledException){UpdateStatus(Lang.Tr("The request was canceled or timed out."),Yellow);}
         catch(InvalidDataException e){UpdateStatus(e.Message,Yellow);}

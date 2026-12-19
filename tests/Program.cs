@@ -21,6 +21,7 @@ internal static class Runner
             CultureInfo.DefaultThreadCurrentUICulture=CultureInfo.CurrentUICulture=
                 new CultureInfo(args is ["--english"] ? "en-US" : "es-CL");
             if(args is ["--updates"]){UiTests.Run(updates:true);return 0;}
+            if(args is ["--rules-ui"]){UiTests.Run(rules:true);return 0;}
             if(args is ["--private-release"]){ReleaseChecks.PrivateRelease().GetAwaiter().GetResult();return 0;}
             if(args is ["--english"]){UiTests.Run(true);return 0;}
             // Proceso auxiliar de la prueba WPF. Fin explícito, EOF o plazo máximo.
@@ -40,6 +41,7 @@ internal static class Runner
             CoreChecks.Run();
             VibranceChecks.Run();
             PanelChecks.Run();
+            PresetsChecks.Run();
             AutomationChecks.Run();
             Console.WriteLine("OK · Registro nativo de atajos, conflictos, detección del runner y reglas.");
             if(args.Length>0 && args[0]=="--ui") UiTests.Run();

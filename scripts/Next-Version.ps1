@@ -12,7 +12,7 @@ $next=switch($Part){
     'Major' { [version]::new($old.Major+1,0,0) }
 }
 if($next.Major -gt 65534 -or $next.Minor -gt 65534 -or $next.Build -gt 65534){throw 'Assembly component limit exceeded.'}
-$label=if($next.Build -eq 0){$next.ToString(2)}else{$next.ToString(3)}
+$label=$next.ToString(3)
 $updated=$raw.Replace("<Version>$old</Version>","<Version>$next</Version>")
 if($updated -ceq $raw){throw 'Could not find the version element.'}
 if($PSCmdlet.ShouldProcess($file,"Change $old to $next")){

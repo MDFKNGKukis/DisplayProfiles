@@ -89,21 +89,32 @@ public partial class Shell
             foreach(var rule in prefs.Rules)rule.RestoreDefault=false;
         }
         prefs.Rules.RemoveAll(r=>r.ProfileId==p.Id);
-        if(prefs.Rules.Count==0) prefs.Auto=false;
         prefs.Keys.RemoveAll(k=>k.Action=="profile"&&k.ProfileId==p.Id);
         if(active?.Id==p.Id) active=null;
         Save();automation.SetHotkeys(prefs.Keys);automation.SetRules(prefs.Auto,prefs.Rules);
         Navigate(1);
     }
+    int editorOrigin;
+    void GoBackFromEditor(object sender,RoutedEventArgs e)
+    {
+        // Navigate finishes the temporary preview before drawing the previous tab.
+        if(editing && !busy)Navigate(editorOrigin);
+    }
+
     async void Edit(Profile? source,string? suggestion=null)
     {
+        if(editing || finishingLive || busy || closed)return;
+        int origin=page;
         if(source==null)
         {
-            if(busy)return;
             await Detect();
+            if(closed || page!=origin || editing || finishingLive || busy)return;
             if(!CanCaptureProfile) {Warn(target?.IsInternal==true?PanelStatus():Lang.Tr("A reading from an identifiable display is required."));return;}
         }
-        if(editing || finishingLive || busy)return;
+        editorOrigin=origin;
+        var backLabel=Lang.Format($"Return to {titles[origin]}");
+        EditorBack.ToolTip=backLabel;
+        System.Windows.Automation.AutomationProperties.SetName(EditorBack,backLabel);
         editing=true;
         page=1;
         StopScroll();
@@ -173,8 +184,11 @@ public partial class Shell
             Add(PercentProfileCard(Lang.Tr("Windows brightness"),Lang.Tr("Include Windows brightness"),
                 canSetPanel,panel,snap?.Panel?.Percent,n=>panel=n,compatible?PanelStatus():Lang.Tr("This value belongs to another display."),snap?.Panel?.Levels));
         if((compatible && ShowVibrance) || vibrance.HasValue)
-            Add(PercentProfileCard(ColorName+" · "+VendorName,Lang.Tr("Include ")+ColorName,
+        {
+            var label=compatible?ColorName:Lang.Tr("GPU saturation");
+            Add(PercentProfileCard(label,Lang.Tr("Include ")+label,
                 canSetVibrance,vibrance,snap?.Vibrance?.Percent,n=>vibrance=n,compatible?VibranceStatus():Lang.Tr("This value belongs to another display.")));
+        }
         if(!compatible || snap==null)
         {
             Add(Subtitle(Lang.Tr("Profile for another display")),Hint(Lang.Tr("Connect the original monitor to edit its settings.")),Text(string.Join("   ",selected.Select(x=>$"0x{x.Key:X2} = {x.Value}"))));
@@ -236,8 +250,11 @@ public partial class Shell
         (PanelReady && !PanelBlocked() || VibranceReady && !VibranceBlocked() ||
         snap.Colors.Count>0 || snap.Values.Any(f=>Catalog.ProfileControl(snap.Monitor,f.Code) && f.Value.HasValue && Catalog.Accepts(snap,f.Code,f.Value.Value) && !IsBlocked(f.Code)));
     bool ShowVibrance=>snap?.Monitor.Gpu is "NVIDIA" or "AMD" || snap?.Vibrance?.Percent is >=0 and <=100;
-    string VendorName=>snap?.Monitor.Gpu=="AMD"?"AMD":"NVIDIA";
-    string ColorName=>VendorName=="AMD"?Lang.Tr("Saturation"):"Digital Vibrance";
+    string ColorName=>snap?.Monitor.Gpu switch {
+        "NVIDIA"=>Lang.Tr("NVIDIA saturation"),
+        "AMD"=>Lang.Tr("AMD Saturation"),
+        _=>Lang.Tr("GPU saturation")
+    };
     string PanelStatus()
     {
         if(target?.Unique!=true)return Lang.Tr("Windows cannot uniquely identify the built-in display. Read only.");
@@ -253,8 +270,9 @@ public partial class Shell
         if(!snap.Monitor.Unique)return Lang.Tr("Read only due to ambiguous display identity.");
         if(VibranceBlocked())return Lang.Tr("Locked after a verification error. Check Diagnostics.");
         if(!string.IsNullOrWhiteSpace(state.Error))return state.Error;
-        if(VendorName=="AMD" && VibranceReady)return Lang.Tr("AMD saturation · 0 to 100% of the driver range.");
-        return VibranceReady?Lang.Tr("GPU color setting. Independent of the monitor menu and RTX Dynamic Vibrance."):Lang.Tr("Read only.");
+        if(!VibranceReady)return Lang.Tr("Read only.");
+        return snap.Monitor.Gpu=="NVIDIA"?Lang.Tr("Digital Vibrance adjusts color intensity for this display.")
+            :Lang.Tr("AMD saturation · 0 to 100% of the driver range.");
     }
     static string PercentValue(int? n)=>n is >=0 and <=100?$"{n} %":Lang.Tr("No reading");
     static string PanelValue(int? n)=>PercentValue(n);
@@ -267,19 +285,41 @@ public partial class Shell
         include.IsEnabled=canSet || original.HasValue;
         FrameworkElement value;
         var help=Text(status,12,canSet || !original.HasValue?Muted:Yellow);
+        FrameworkElement detail=help;
         if(canSet && current.HasValue)
         {
+            bool nvidia=levels==null && snap?.Monitor.Gpu=="NVIDIA";
             bool outdated=original.HasValue && levels!=null && !levels.Contains(original.Value);
             int planned=outdated?current.Value:original??current.Value;
-            string prompt=Lang.Format($"Initial · {current}%   ·   ")+(levels==null
+            string prompt=Lang.Format($"Initial · {current}%   ·   ")+(nvidia?status:levels==null
                 ?Lang.Tr("Leave this unchecked to keep GPU color unchanged.")
                 :Lang.Tr("The slider uses the levels supported by Windows."));
             help.Text=outdated?Lang.Format($"The saved level of {original}% is no longer available. Choose a new level or clear the setting."):prompt;
             void Select(int? n){assign(n);help.Text=prompt;QueueLive(levels==null?MonitorService.LiveEdit.Saturation:MonitorService.LiveEdit.Panel,n);}
-            var slider=PercentSlider(levels==null?ColorName:label,planned,n=>{planned=n;if(include.IsChecked==true)Select(n);},levels);
+            var (slider,input)=PercentSlider(label,planned,n=>{planned=n;if(include.IsChecked==true)Select(n);},levels);
             slider.IsEnabled=original.HasValue;
             include.Checked+=(_,_)=>{slider.IsEnabled=true;Select(planned);};
             include.Unchecked+=(_,_)=>{slider.IsEnabled=false;Select(null);};
+            if(nvidia)
+            {
+                // NVAPI is writable only on a reversible scale with a verified midpoint.
+                var neutral=Btn(Lang.Tr("Neutral · 50%"),()=>input.Value=50);
+                neutral.Padding=new(10,5,10,5);
+                neutral.Margin=new(12,4,0,0);
+                neutral.ToolTip=Lang.Tr("Reset NVIDIA saturation to 50%");
+                System.Windows.Automation.AutomationProperties.SetName(neutral,(string)neutral.ToolTip);
+                void SyncReset()
+                {
+                    bool selected=include.IsChecked==true;
+                    neutral.IsEnabled=selected && input.Value!=50;
+                    help.Text=selected?prompt:Lang.Format($"Initial · {current}%   ·   ")+Lang.Tr("Check the box to adjust Digital Vibrance.");
+                }
+                include.Checked+=(_,_)=>SyncReset();
+                include.Unchecked+=(_,_)=>SyncReset();
+                input.ValueChanged+=(_,_)=>SyncReset();
+                SyncReset();
+                detail=Row(help,neutral);
+            }
             value=slider;
         }
         else
@@ -291,9 +331,9 @@ public partial class Shell
         }
         help.Margin=new(0,3,0,0);
         include.VerticalAlignment=VerticalAlignment.Center;
-        return Card(Stack(Row(include,value),help),12);
+        return Card(Stack(Row(include,value),detail),12);
     }
-    FrameworkElement PercentSlider(string label,int initial,Action<int> assign,int[]? levels=null)
+    (FrameworkElement Editor,Slider Input) PercentSlider(string label,int initial,Action<int> assign,int[]? levels=null)
     {
         var readout=Text(PercentValue(initial),15,Accent,true);
         readout.Width=64;readout.TextAlignment=TextAlignment.Right;
@@ -306,7 +346,7 @@ public partial class Shell
             if(slider.Value!=v){slider.Value=v;return;}
             readout.Text=PercentValue(v);assign(v);
         };
-        return FineSlider(slider,readout);
+        return (FineSlider(slider,readout),slider);
     }
     FrameworkElement ValueEditor(Vcp f,uint initial,Action<uint> assign)
     {

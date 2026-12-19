@@ -54,7 +54,7 @@ public partial class Shell
             StopScroll();
             if(section==null){Scroll.ScrollToTop();return;}
             double y=section.TranslatePoint(new Point(),Body).Y;
-            Scroll.ScrollToVerticalOffset(Math.Max(0,y*(prefs.Compact ? .92 : 1)-8));
+            Scroll.ScrollToVerticalOffset(Math.Max(0,y-8));
         });
         link.HorizontalContentAlignment=HorizontalAlignment.Left;
         link.Background=Brushes.Transparent;

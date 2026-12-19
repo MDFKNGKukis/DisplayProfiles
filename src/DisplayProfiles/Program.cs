@@ -12,11 +12,13 @@ public class Preferences
 {
     public string Monitor {get;set;}="";
     public string DefaultId {get;set;}="";
-    public bool Auto {get;set;}
+    public bool Auto {get;set;}=true;
     public bool Tray {get;set;}=true;
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool SkipExitWarning {get;set;}
     public bool Notifications {get;set;}
     public bool Smooth {get;set;}=true;
-    public int ThemeIndex {get;set;}
+    public int ThemeIndex {get;set;}=Ui.DefaultThemeIndex;
     public int AccentIndex {get;set;}
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CustomAccent {get;set;}
@@ -26,6 +28,7 @@ public class Preferences
     public bool Motion {get;set;}=true;
     public bool Compact {get;set;}
     public List<Profile> Profiles {get;set;}=[];
+    public List<string> PresetDisplays {get;set;}=[];
     public List<AppRule> Rules {get;set;}=[];
     public List<HotkeyBinding> Keys {get;set;}=[];
     public void Validate()
