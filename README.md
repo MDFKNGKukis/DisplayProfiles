@@ -6,6 +6,16 @@ Give Counter-Strike 2 a brighter image, use a different saturation level for VAL
 
 [Download for Windows x64](https://github.com/MDFKNGKukis/DisplayProfiles/releases/latest) · [Release notes](CHANGELOG.md) · [Report an issue](https://github.com/MDFKNGKukis/DisplayProfiles/issues/new/choose)
 
+## Display compatibility
+
+**Windows can detect a screen even when Display Profiles cannot change its settings.** The app reads the controls your display reports to the PC. Some options in the display's own menu may be unavailable.
+
+- **External monitors, TVs and portable displays.** To change hardware settings such as brightness, contrast or RGB, the display must expose each control through [DDC/CI](https://learn.microsoft.com/en-us/windows/win32/monitor/monitor-configuration) and the connection must carry those commands. TVs and portable screens may expose few or no controls. Screen size alone does not determine compatibility.
+- **Laptop screens.** Supported built-in panels can use Windows brightness and software color adjustments in SDR.
+- **Graphics card settings.** On compatible NVIDIA or AMD outputs, you may still be able to adjust saturation without DDC/CI. This changes the picture sent by the PC and leaves the screen's own settings untouched.
+
+**Check your screen.** Enable DDC/CI in the display menu if available, refresh the readings and open **Diagnostics**. To capture a profile, the app must be able to identify the screen uniquely and find at least one setting it can change.
+
 ![OLED home screen with a default Desktop profile and the five starter profiles](docs/screenshots/home.png)
 
 ## Try a starter profile
@@ -58,7 +68,9 @@ Games and apps take priority. When they close, the app checks the current batter
 - **Switch manually.** Use global shortcuts to apply a specific profile, cycle through profiles or return to your default.
 - **Customize the interface.** New installations use the OLED theme with a black background and green accents. You can change either color or switch to Graphite, Porcelain or Copper. The app uses Spanish on Spanish-language Windows installations and English otherwise.
 
-Screenshots show the OLED theme with simulated hardware and example rules. Controls depend on the display, active video output, driver and color mode. On a hybrid laptop, the GPU connected to the panel can differ from the GPU rendering the game. For external RGB controls, check DDC/CI, turn off the monitor's Game Mode and select User color temperature where available.
+On a hybrid laptop, the GPU connected to the panel can differ from the GPU rendering the game. If external RGB controls are unavailable, some monitors unlock them when you turn off Game Mode and set Color Temperature to User. Refresh the readings after changing either setting.
+
+Screenshots show the OLED theme with simulated hardware and example rules.
 
 ## Updates and local data
 
